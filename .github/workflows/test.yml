@@ -1,0 +1,33 @@
+name: test
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t coop .
+      - name: Start Coop
+        run: |
+          docker run -d --name coop --network host \
+            -e COOP_URL=http://localhost:8080 -e COOP_PREVIEW_URL=http://localhost:8081 coop
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:8080/panel && break; sleep 1; done
+          docker logs coop
+      - name: End-to-end test
+        run: COOKIE_OUT=/tmp/cookie STATE_OUT=/tmp/state test/e2e.sh http://localhost:8080 "docker logs coop 2>&1"
+      - name: Screenshots
+        if: always()
+        run: |
+          . /tmp/state
+          docker exec coop node test/capturas.mjs http://localhost:8080 "$(cat /tmp/cookie)" "$PROJECT" /tmp/shots
+          docker cp coop:/tmp/shots ./shots
+          cat shots/*-errors.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+      - name: Server log
+        if: always()
+        run: docker logs coop 2>&1 | tail -80

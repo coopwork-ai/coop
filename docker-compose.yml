@@ -1,0 +1,13 @@
+services:
+  coop:
+    build: .
+    image: coop
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # Coop: web app and MCP connector (http://localhost:8080/mcp)
+      - "8081:8081"   # project previews (a separate origin on purpose)
+    volumes:
+      - ./data:/data
+    env_file:
+      - path: .env
+        required: false

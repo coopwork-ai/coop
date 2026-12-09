@@ -1,0 +1,39 @@
+#!/bin/bash
+# End-to-end check of a running Coop: login, project, two AIs over MCP, commands, clash warning, preview.
+# Usage: test/e2e.sh http://localhost:8080 "<command that prints the server log>"
+set -uo pipefail
+B=$1; LOGCMD=$2; CJ=$(mktemp); FALLOS=0
+H=(-H 'x-coop: 1' -H 'content-type: application/json')
+ok(){ echo "ok   $1"; }; ko(){ echo "FAIL $1"; FALLOS=$((FALLOS+1)); }
+api(){ curl -s -c $CJ -b $CJ "${H[@]}" "$@"; }
+mcp(){ curl -s -X POST $B/mcp -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d "$1"; }
+call(){ mcp "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" | python3 -c 'import sys,json; r=json.load(sys.stdin)["result"]; print("\n".join(c.get("text","[%s]"%c["type"]) for c in r["content"]))'; }
+
+api -X POST -d '{"email":"ana@example.com"}' $B/api/login/pedir >/dev/null; sleep 1
+COD=$(eval "$LOGCMD" | grep -o "login code for ana@example.com: [0-9]*" | tail -1 | grep -o '[0-9]*$')
+[ -n "$COD" ] && ok "login code printed in the log" || ko "login code in the log"
+api -X POST -d "{\"email\":\"ana@example.com\",\"codigo\":\"$COD\"}" $B/api/login/entrar | grep -q '"ok":true' && ok "login" || ko "login"
+grep -o 'coop_s[[:space:]]*[^[:space:]]*' $CJ | awk '{print $2}' > ${COOKIE_OUT:-/dev/null}
+ID=$(api -X POST -d '{"nombre":"Demo web","plantilla":"web"}' $B/api/proyectos | python3 -c 'import sys,json;print(json.load(sys.stdin).get("id",""))')
+[ -n "$ID" ] && ok "project created ($ID)" || ko "project"
+api -X POST -d '{"persona":"Ben"}' $B/api/proyectos/$ID/plazas >/dev/null
+CODES=$(api $B/api/yo | python3 -c 'import sys,json,re;d=json.load(sys.stdin);print(" ".join(re.search(r"coop-[a-z0-9]+",x["prompt"]).group(0) for x in d["proyectos"][0]["plazas"]))')
+read C1 C2 <<< "$CODES"; [ -n "${C2:-}" ] && ok "two seats" || ko "two seats"
+[ "$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | python3 -c 'import sys,json;print(len(json.load(sys.stdin)["result"]["tools"]))')" -ge 20 ] && ok "MCP tools listed" || ko "MCP tools"
+J1=$(call join "{\"code\":\"$C1\"}"); CH1=$(echo "$J1" | grep -o 'coop-[a-z0-9]*~[a-z0-9]*' | head -1)
+J2=$(call join "{\"code\":\"$C2\"}"); CH2=$(echo "$J2" | grep -o 'coop-[a-z0-9]*~[a-z0-9]*' | head -1)
+[ -n "$CH1" ] && [ -n "$CH2" ] && ok "both AIs joined" || ko "join"
+R=$(call run_command "{\"code\":\"$CH1\",\"command\":\"node --version && git --version && python3 --version && git log --oneline | head -1\"}")
+echo "$R" | grep -q "v22" && echo "$R" | grep -q "Python 3" && ok "run_command (node, git, python)" || { ko "run_command"; echo "$R"; }
+T0=$(date +%s); call run_command "{\"code\":\"$CH1\",\"command\":\"sleep 60\",\"seconds\":5}" >/dev/null; T=$(( $(date +%s) - T0 ))
+[ $T -lt 20 ] && ok "time limit kills long commands (${T}s)" || ko "time limit (${T}s)"
+call write_file "{\"code\":\"$CH1\",\"path\":\"index.html\",\"content\":\"<!doctype html><h1>Hello from Ana</h1>\"}" >/dev/null
+W2=$(call write_file "{\"code\":\"$CH2\",\"path\":\"index.html\",\"content\":\"<!doctype html><h1>Hello from Ben</h1>\"}")
+echo "$W2" | grep -qi "ana" && ok "clash warning when two AIs edit the same file" || { ko "clash warning"; echo "$W2" | head -5; }
+V=$(call preview "{\"code\":\"$CH1\"}"); URL=$(echo "$V" | grep -o 'http[^ ]*/' | head -1)
+curl -s "$URL" | grep -q "Hello from" && ok "preview on its own origin ($URL)" || ko "preview ($URL)"
+S=$(call screenshot "{\"code\":\"$CH1\"}")
+echo "$S" | grep -q "\[image\]" && ok "screenshot" || { if [ "${SCREENSHOTS:-1}" = 1 ]; then ko "screenshot"; echo "$S" | tail -5; else echo "skip screenshot"; fi; }
+call save_version "{\"code\":\"$CH1\",\"message\":\"Homepage\"}" | grep -qi "homepage\|guard\|saved\|version" && ok "save_version" || ko "save_version"
+echo "PROJECT=$ID" > ${STATE_OUT:-/dev/null}
+echo; [ $FALLOS -eq 0 ] && echo "ALL OK" || echo "$FALLOS FAILED"; exit $FALLOS

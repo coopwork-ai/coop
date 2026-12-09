@@ -1,0 +1,62 @@
+// Coop — mensajes de error del servidor: en español para quien usa la app en español, en inglés para el resto.
+const FIJOS = {
+  'Archivo vacío.': 'Empty file.',
+  'Aún no hay ninguna versión guardada que descargar.': 'There is no saved version to download yet.',
+  'Aún no tienes pagos.': 'You have no payments yet.',
+  'Carpeta no válida.': 'Invalid folder.',
+  'Código incorrecto.': 'Wrong code.',
+  'Demasiados intentos. Pide otro código.': 'Too many attempts. Request a new code.',
+  'El archivo pasa de 100 MB.': 'The file is larger than 100 MB.',
+  'El correo no está configurado.': 'Email is not configured.',
+  'El código ha caducado. Pide otro.': 'The code has expired. Request a new one.',
+  'Esa carpeta no existe.': 'That folder does not exist.',
+  'Escribe algo.': 'Write something.',
+  'Escribe el nombre de la persona.': 'Enter the person’s name.',
+  'Escribe el nombre exacto del proyecto para confirmar.': 'Type the exact project name to confirm.',
+  'Escribe un correo válido.': 'Enter a valid email address.',
+  'Escribe un nombre.': 'Enter a name.',
+  'Escribe un título.': 'Enter a title.',
+  'Has pedido demasiados códigos. Espera una hora.': 'You have requested too many codes. Wait an hour.',
+  'La subida se cortó. Vuelve a intentarlo.': 'The upload was interrupted. Please try again.',
+  'Los resúmenes por correo son de los planes Pro y Equipo.': 'Email digests are available on the Pro and Team plans.',
+  'No encontrado.': 'Not found.',
+  'No encuentro esa versión.': 'That version was not found.',
+  'No es una carpeta.': 'Not a folder.',
+  'No existe ese fichero.': 'That file does not exist.',
+  'No existe.': 'It does not exist.',
+  'No tienes acceso a este proyecto.': 'You do not have access to this project.',
+  'Nombre de archivo no válido.': 'Invalid file name.',
+  'Pagos no configurados todavía.': 'Payments are not set up yet.',
+  'Petición no válida.': 'Invalid request.',
+  'Plan no válido.': 'Invalid plan.',
+  'Plaza no encontrada.': 'Seat not found.',
+  'Ponle nombre al proyecto.': 'Give the project a name.',
+  'Proyecto no encontrado.': 'Project not found.',
+  'Señal demasiado grande.': 'Signal too large.',
+  'Solo se puede tocar lo que hay en Archivos.': 'Only items in Files can be changed.',
+  'Tienes que entrar.': 'You need to sign in.',
+  'Tu propia plaza no se puede quitar; puedes regenerar su código.': 'You cannot remove your own seat; you can regenerate its code.',
+  'Versión no válida.': 'Invalid version.',
+  'Ya existe una carpeta o archivo con ese nombre.': 'A folder or file with that name already exists.',
+  'Ya hay algo con ese nombre.': 'Something with that name already exists.',
+  'Ruta fuera del proyecto (enlace).': 'Path outside the project (link).',
+  'Ruta fuera del proyecto.': 'Path outside the project.',
+  'Ruta no válida (enlace roto).': 'Invalid path (broken link).',
+  'Ya hay 3 comandos en marcha en este proyecto. Espera a que terminen.': 'There are already 3 commands running in this project. Wait for them to finish.',
+  'Algo ha fallado. Inténtalo otra vez.': 'Something went wrong. Please try again.',
+  'Error interno.': 'Internal error.',
+  'Tu suscripción se cancelará al final del periodo pagado.': 'Your subscription will be cancelled at the end of the paid period.',
+  'El plan Gratis es solo para ti. Con Pro puedes trabajar con 3 personas y con Equipo con 10.': 'The Free plan is just for you. Pro lets you work with 3 people and Team with 10.',
+};
+const PATRONES = [
+  [/^No cabe: el proyecto llegaría al límite de (\d+) MB del plan (\w+)\.$/, (m) => `Not enough space: the project would reach the ${m[1]} MB limit of the ${m[2]} plan.`],
+  [/^Tu plan (\w+) permite (\d+) proyecto\(s\)\. Mejora el plan para crear más\.$/, (m) => `Your ${m[1]} plan allows ${m[2]} project(s). Upgrade to create more.`],
+  [/^Tu plan (\w+) permite (\d+) personas por proyecto\.$/, (m) => `Your ${m[1]} plan allows ${m[2]} people per project.`],
+  [/^Error con el pago: (.*)$/, (m) => `Payment error: ${m[1]}`],
+];
+export function errorEn(msg) {
+  const s = String(msg || '');
+  if (FIJOS[s]) return FIJOS[s];
+  for (const [re, f] of PATRONES) { const m = re.exec(s); if (m) return f(m); }
+  return s;
+}
