@@ -1,5 +1,7 @@
 # Coop
 
+[![Coop MCP server](https://glama.ai/mcp/servers/coopwork-ai/coop/badges/score.svg)](https://glama.ai/mcp/servers/coopwork-ai/coop)
+
 **A shared workspace for people who build software with AI, each with their own AI.**
 
 Several people work on the same project. One uses Claude, another ChatGPT, another Claude Code or Cursor. Each one connects their own AI to Coop through MCP, and every AI sees the same code, files, tasks and notes, plus what the others changed since its last visit. A live office shows who is working on what, and Coop warns an AI before it edits a file someone else is editing.
@@ -83,6 +85,10 @@ The office sprites are drawn by code (`tools/generar-oficina.py`), so they are a
 ## Charging for it
 
 If you set `STRIPE_SECRET_KEY`, Coop turns on the Free / Pro / Team plans and Stripe Checkout, the same as coopwork.ai. Without it, everyone gets the self-hosted plan with no limits.
+
+## Try it on Glama
+
+Coop is listed on [Glama](https://glama.ai/mcp/servers/coopwork-ai/coop). There you can browse its MCP tools, check its quality score, and test the server online with the [MCP Inspector](https://glama.ai/mcp/inspector) before installing it.
 
 ## License
 
