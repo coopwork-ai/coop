@@ -72,6 +72,15 @@ async function servirVista(req, res) {
 function leerCuerpo(req, max) {
   return new Promise((resolve, reject) => { const ch = []; let n = 0; req.on('data', (c) => { n += c.length; if (n > max) { reject(new Error('grande')); req.destroy(); } else ch.push(c); }); req.on('end', () => resolve(Buffer.concat(ch))); req.on('error', reject); });
 }
+// Gateways that call the MCP on behalf of their users (e.g. Monid) send X-Coop-Client-Key.
+// COOP_CLIENT_KEYS="Name:key,Other:key2". No header = normal client; a wrong key = 401.
+const CLAVES_CLIENTE = String(process.env.COOP_CLIENT_KEYS || '').split(',').map((x) => x.trim().split(':')).filter((x) => x.length === 2 && x[0] && x[1].length >= 16)
+  .map(([nombre, clave]) => [nombre.slice(0, 30), crypto.createHash('sha256').update(clave).digest()]);
+function clientePasarela(cab) {
+  if (cab === undefined) return null;
+  const h = crypto.createHash('sha256').update(String(cab)).digest();
+  return CLAVES_CLIENTE.find(([, k]) => crypto.timingSafeEqual(k, h))?.[0] || false;
+}
 const rpcError = (res, s, code, message) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify({ jsonrpc: '2.0', error: { code, message }, id: null })); };
 
 // ---------- páginas: portada y guía pintadas en el servidor (SEO, 27 idiomas) + la app ----------
@@ -167,7 +176,9 @@ async function atender(req, res, u, p, { l, base, sitio }) {
     try { if (body) body = llamadaVieja(body); } catch (e) { console.error('mcp alias', e.message); }
     try {
       const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-      const server = crearServidorMcp({ ua: String(req.headers['user-agent'] || ''), ip: xff || req.socket.remoteAddress });
+      const pasarela = clientePasarela(req.headers['x-coop-client-key']);
+      if (pasarela === false) return rpcError(res, 401, -32001, 'Unknown X-Coop-Client-Key');
+      const server = crearServidorMcp({ ua: pasarela ? pasarela + '/gateway' : String(req.headers['user-agent'] || ''), ip: xff || req.socket.remoteAddress });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on('close', () => { transport.close(); server.close(); });
       await server.connect(transport);

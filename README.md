@@ -74,6 +74,7 @@ Copy `.env.example` to `.env`. The main ones:
 | `TURN_HOST`, `TURN_SECRETO` | Your own TURN server for the voice room across the internet |
 | `COOP_RUNNER` | Your own sandbox wrapper for commands (see below) |
 | `COOP_DATA` | Data folder (default `./data`, `/data` in Docker) |
+| `COOP_CLIENT_KEYS` | Keys for gateways that call the MCP for their users, e.g. `Monid:<key>,Other:<key2>`. A request with `X-Coop-Client-Key` must carry one of them (else 401), and the team sees the gateway's name as the client |
 
 ## Security: read this before inviting people
 

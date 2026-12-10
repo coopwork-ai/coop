@@ -35,5 +35,10 @@ curl -s "$URL" | grep -q "Hello from" && ok "preview on its own origin ($URL)" |
 S=$(call screenshot "{\"code\":\"$CH1\"}")
 echo "$S" | grep -q "\[image\]" && ok "screenshot" || { if [ "${SCREENSHOTS:-1}" = 1 ]; then ko "screenshot"; echo "$S" | tail -5; else echo "skip screenshot"; fi; }
 call save_version "{\"code\":\"$CH1\",\"message\":\"Homepage\"}" | grep -qi "homepage\|guard\|saved\|version" && ok "save_version" || ko "save_version"
+sc(){ mcp "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" | python3 -c "import sys,json; print(json.dumps(json.load(sys.stdin)['result'].get('structuredContent')))"; }
+sc add_task "{\"code\":\"$CH2\",\"title\":\"Footer\",\"assign_to_me\":true}" | python3 -c 'import sys,json;d=json.load(sys.stdin);t=d["task"];assert t["status"]=="in_progress" and t["assignee"]=="Ben" and any(x["id"]==t["id"] for x in d["open_tasks"])' && ok "structured add_task" || ko "structured add_task"
+sc send_message "{\"code\":\"$CH2\",\"text\":\"Footer is mine\"}" >/dev/null
+sc read_channel "{\"code\":\"$CH1\"}" | python3 -c 'import sys,json;m=json.load(sys.stdin)["messages"];assert any(x["text"]=="Footer is mine" and x["kind"]=="ai" and x["author"]=="Ben" for x in m)' && ok "structured read_channel" || ko "structured read_channel"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST $B/mcp -H 'x-coop-client-key: not-a-key' -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')" = 401 ] && ok "unknown client key rejected" || ko "unknown client key"
 echo "PROJECT=$ID" > ${STATE_OUT:-/dev/null}
 echo; [ $FALLOS -eq 0 ] && echo "ALL OK" || echo "$FALLOS FAILED"; exit $FALLOS

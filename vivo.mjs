@@ -63,10 +63,18 @@ export function publicar(proyecto, plaza, tipo, texto, via = null) {
   avisarCambio(proyecto, 'canal');
   return Number(r.lastInsertRowid);
 }
-export function canalTexto(proyecto, n = 30) {
+export function canalTexto(proyecto, n = 30, l = 'es') {
   const ms = qa('SELECT c.*, p.persona FROM canal c LEFT JOIN plazas p ON p.id = c.plaza WHERE c.proyecto = ? ORDER BY c.id DESC LIMIT ?', proyecto, n).reverse();
-  if (!ms.length) return 'El canal está vacío.';
-  return ms.map((m) => `[${new Date(m.t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' })}] ${m.tipo === 'aviso' ? '⚠ ' : ''}${m.persona || 'Coop'}${m.via ? ` (vía ${m.via})` : ''}: ${textoCanalSrv(m.texto)}`).join('\n');
+  const en = l === 'en';
+  if (!ms.length) return en ? 'The channel is empty.' : 'El canal está vacío.';
+  return ms.map((m) => `[${new Date(m.t).toLocaleTimeString(en ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' })}] ${m.tipo === 'aviso' ? '⚠ ' : ''}${m.persona || 'Coop'}${m.via ? ` (${en ? 'via' : 'vía'} ${m.via})` : ''}: ${textoCanalSrv(m.texto, l)}`).join('\n');
+}
+
+const CANAL_EN = { persona: 'person', ia: 'ai', aviso: 'notice' };
+// The same messages as structured data (MCP structuredContent): ISO time, kind person/ai/notice, notices in English.
+export function canalDatos(proyecto, n = 30) {
+  return qa('SELECT c.*, p.persona FROM canal c LEFT JOIN plazas p ON p.id = c.plaza WHERE c.proyecto = ? ORDER BY c.id DESC LIMIT ?', proyecto, n).reverse()
+    .map((m) => ({ id: m.id, at: new Date(m.t).toISOString(), author: m.persona || 'Coop', kind: CANAL_EN[m.tipo] || m.tipo, via: m.via || null, text: textoCanalSrv(m.texto, 'en') }));
 }
 
 // ---------- sesiones de IA (un chat = una sesión) ----------
@@ -133,7 +141,7 @@ export function entregar(sesionId) {
   const ms = qa("SELECT c.*, p.persona FROM canal c LEFT JOIN plazas p ON p.id = c.plaza WHERE c.proyecto = ? AND c.id > ? AND c.tipo IN ('persona', 'ia') AND (c.plaza IS NULL OR c.plaza != ?) ORDER BY c.id DESC LIMIT 5", s.proyecto, s.canal_visto, s.plaza).reverse();
   const max = q1('SELECT MAX(id) m FROM canal WHERE proyecto = ?', s.proyecto)?.m || 0;
   if (max > s.canal_visto) run('UPDATE sesiones_ia SET canal_visto = ? WHERE id = ?', max, sesionId);
-  const lineas = [...ps.map((p) => p.texto), ...(s.canal_visto ? ms.map((m) => `💬 ${m.persona || 'Alguien'} escribió en el canal del equipo: «${m.texto}»`) : [])];
+  const lineas = [...ps.map((p) => p.texto), ...(s.canal_visto ? ms.map((m) => `💬 ${m.persona || 'Someone'} wrote in the team channel: "${m.texto}"`) : [])];
   return lineas.length ? '\n\n' + lineas.join('\n') : '';
 }
 

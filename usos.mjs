@@ -9,6 +9,7 @@ const NUBE = new Set(['Claude', 'ChatGPT', 'Gemini', 'Grok', 'Perplexity']);
 
 export function clienteDe(ua = '', ia = '') {
   const u = String(ua);
+  const gw = /^([\w .-]{1,30})\/gateway$/.exec(u); if (gw) return gw[1]; // calls that come through a gateway such as Monid
   if (/claude-code/i.test(u)) return 'Claude Code';
   if (/claude|anthropic/i.test(u)) return 'Claude';
   if (/openai|chatgpt/i.test(u)) return 'ChatGPT';
