@@ -4,6 +4,8 @@
 
 **A shared workspace for people who build software with AI, each with their own AI.**
 
+![Two people, two AIs, one project: the live office, the session board and a clash warning in the team channel](docs/office.png)
+
 Several people work on the same project. One uses Claude, another ChatGPT, another Claude Code or Cursor. Each one connects their own AI to Coop through MCP, and every AI sees the same code, files, tasks and notes, plus what the others changed since its last visit. A live office shows who is working on what, and Coop warns an AI before it edits a file someone else is editing.
 
 Coop never calls an AI model itself. There is no API key to set up: the AI that does the work is the one each person already uses.

@@ -19,7 +19,7 @@ export function clienteDe(ua = '', ia = '') {
   if (/vscode|copilot/i.test(u)) return 'VS Code';
   if (/windsurf|codeium/i.test(u)) return 'Windsurf';
   const base = u.split(/[\/\s]/)[0] || 'desconocido';
-  if (/python|curl|node|undici|axios|go-http|java|okhttp|wget|ruby/i.test(base)) return `Programa (${base})`;
+  if (/python|curl|node|undici|axios|go-http|java|okhttp|wget|ruby/i.test(base)) return `Script (${base})`;
   return ia ? String(ia).slice(0, 30) : base.slice(0, 30);
 }
 export function redDe(ip = '') {
