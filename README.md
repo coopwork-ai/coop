@@ -1,5 +1,7 @@
 # Coop
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-coopwork-ai-coop-b7281211/badge.svg)](https://www.tensorblock.co/mcp/servers/github-coopwork-ai-coop-b7281211)
+
 [![Coop MCP server](https://glama.ai/mcp/servers/coopwork-ai/coop/badges/score.svg)](https://glama.ai/mcp/servers/coopwork-ai/coop)
 
 **A shared workspace for people who build software with AI, each with their own AI.**
