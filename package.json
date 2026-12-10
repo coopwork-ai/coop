@@ -1,6 +1,6 @@
 {
   "name": "coop",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Self-hosted shared workspace where several people work on one software project, each with their own AI (Claude, ChatGPT, Claude Code, Cursor) over MCP.",
   "license": "AGPL-3.0-only",
   "private": true,

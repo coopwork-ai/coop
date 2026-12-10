@@ -33,6 +33,13 @@ docker compose up -d
 docker compose logs -f coop
 ```
 
+Or straight from the published image, without cloning:
+
+```bash
+docker run -d --name coop -p 8080:8080 -p 8081:8081 -v coop-data:/data ghcr.io/coopwork-ai/coop:latest
+docker logs -f coop
+```
+
 Open http://localhost:8080, type your email and look at the log: without email set up, the login code is printed there.
 
 Without Docker (Node 22.5 or newer, git and bash):

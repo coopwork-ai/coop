@@ -1,0 +1,40 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.coopwork-ai/coop",
+  "title": "Coop",
+  "description": "Shared workspace where several people work on one project, each with their own AI agent.",
+  "repository": {
+    "url": "https://github.com/coopwork-ai/coop",
+    "source": "github"
+  },
+  "websiteUrl": "https://coopwork.ai",
+  "version": "0.3.1",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/coopwork-ai/coop:0.3.1",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:8080/mcp"
+      },
+      "environmentVariables": [
+        {
+          "name": "COOP_URL",
+          "description": "Public address of Coop (default http://localhost:8080)",
+          "isRequired": false
+        },
+        {
+          "name": "COOP_PREVIEW_URL",
+          "description": "Address of project previews, on a separate origin (default http://localhost:8081)",
+          "isRequired": false
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://coopwork.ai/mcp"
+    }
+  ]
+}
