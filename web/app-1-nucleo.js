@@ -169,6 +169,7 @@ function cambiarTab(tab) {
   const ba = $('#barra-mas'); if (ba) ba.classList.toggle('activo', ['resumen', 'notas', 'equipo', 'actividad'].includes(tab));
   window.scrollTo(0, 0);
   pintarPestana(PROY_ACTUAL, tab);
+  if (TABS_DET.includes(tab)) refrescarDet(PROY_ACTUAL);
 }
 function encabezadoSeccion(p, tab) {
   migas([...(p._mio ? [[_('lat.proyectos'), B + '/panel']] : []), [p.nombre, `${B}/p/${p.id}#oficina`], [_('sec.' + tab)]]);

@@ -201,6 +201,47 @@ async function proyecto(id) {
 }
 async function recargarDet(p, tab) { DET = await llamar('proyectos/' + p.id); pintarPestana(p, tab); pintarLateral(location.pathname); }
 
+// Tareas, Notas, Actividad y Resumen al día sin recargar la página: se vuelven a pedir al entrar en la pestaña
+// y cuando una IA o alguien del equipo cambia algo (evento «cambio» del canal en directo). No se repinta mientras
+// escribes o tienes un diálogo abierto (se hace al terminar) y se respetan los «detalles» abiertos y el scroll.
+const TABS_DET = ['resumen', 'tareas', 'notas', 'actividad'];
+let DET_PEND = null, DET_SUCIO = false, DET_ULT = 0;
+function editandoPestana() {
+  if (document.querySelector('.dlg-fondo')) return true;
+  const c = $('#contenido'); if (!c) return false;
+  const a = document.activeElement;
+  if (a && c.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+  return [...c.querySelectorAll('input:not([type=hidden]):not([type=checkbox]), textarea')].some((x) => x.value.trim());
+}
+function repintarConservando(p) {
+  DET_SUCIO = false;
+  const c = $('#contenido'); if (!c || !TABS_DET.includes(TAB_ACTUAL)) return;
+  const abiertos = new Set([...c.querySelectorAll('details[open]')].map((d) => d.textContent.slice(0, 200)));
+  const y = window.scrollY;
+  pintarPestana(p, TAB_ACTUAL);
+  c.querySelectorAll('details').forEach((d) => { if (abiertos.has(d.textContent.slice(0, 200))) d.open = true; });
+  window.scrollTo(0, y);
+}
+async function refrescarDet(p) {
+  if (!PROY_ACTUAL || PROY_ACTUAL.id !== p.id) return;
+  DET_ULT = Date.now();
+  let nuevo; try { nuevo = await llamar('proyectos/' + p.id); } catch { return; }
+  if (!PROY_ACTUAL || PROY_ACTUAL.id !== p.id || JSON.stringify(nuevo) === JSON.stringify(DET)) return;
+  DET = nuevo; pintarLateral(location.pathname);
+  if (!TABS_DET.includes(TAB_ACTUAL)) return;
+  if (editandoPestana()) { DET_SUCIO = true; return; }
+  repintarConservando(p);
+}
+// llamada desde el canal en directo: agrupa ráfagas y como mucho una petición cada 1,5 s
+function detCambio(p) {
+  if (!TABS_DET.includes(TAB_ACTUAL) && TAB_ACTUAL !== 'oficina') { DET_SUCIO = true; return; }
+  clearTimeout(DET_PEND);
+  DET_PEND = setTimeout(() => refrescarDet(p), Math.max(400, 1500 - (Date.now() - DET_ULT)));
+}
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (DET_SUCIO && PROY_ACTUAL && TABS_DET.includes(TAB_ACTUAL) && !editandoPestana()) repintarConservando(PROY_ACTUAL);
+}, 300));
+
 // ---------- resúmenes diarios por correo ----------
 async function paginaResumenes() {
   if (!ESTADO.cuenta) return ir(B + '/entrar');

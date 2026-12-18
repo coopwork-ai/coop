@@ -11,6 +11,7 @@ function conectarVivo(p) {
     let d; try { d = JSON.parse(ev.data); } catch { return; }
     if (d.tipo === 'senal') return vozSenal(d.de, d.datos);
     if (d.tipo === 'cambio' || d.tipo === 'hola') { clearTimeout(OF_PEND); OF_PEND = setTimeout(() => refrescarOficina(p), d.tipo === 'hola' ? 0 : 200); }
+    if (d.tipo === 'cambio' && (d.que || []).some((q) => q === 'actividad' || q === 'sesiones' || q === 'todo')) detCambio(p);
   };
 }
 function desconectarVivo() { if (VIVO) { VIVO.es.close(); VIVO = null; } vozSalir(true); }
