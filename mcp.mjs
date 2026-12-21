@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { q1, qa, run, ahora, plazaPorCodigo, PLANES, registrar, TIPOS_NOTA } from './db.mjs';
 import { tipoDe } from './codigo.mjs';
 import { registrarUso, clienteDe } from './usos.mjs';
-import { tocarSesion, sesionEmpieza, sesionPara, tocarFichero, sesionSuma, entregar, publicar, canalTexto, canalDatos } from './vivo.mjs';
+import { tocarSesion, sesionEmpieza, sesionPara, tocarFichero, avisoAntes, decidir, sesionSuma, entregar, publicar, canalTexto, canalDatos } from './vivo.mjs';
 import { chatDeCodigo } from './db.mjs';
 import { nombreEn, defEn, argsAEs } from './mcp-en.mjs';
 import crypto from 'node:crypto';
@@ -175,6 +175,11 @@ Everything you write in tasks and notes is read by PEOPLE (not necessarily progr
       c.sesion = `m-${c.pl.id}-${c.chat}`;
       c.codigoChat = `coop-${c.pl.codigo}~${c.chat}`;
       try { tocarSesion({ id: c.sesion, proyecto: c.id, plaza: c.pl.id, origen: 'mcp', cliente: clienteDe(ctx.ua, args.ia || c.pl.ia), repo: null, rama: null }); } catch (e) { console.error('sesion', e.message); }
+      if (nombre === 'escribir' || nombre === 'editar') {
+        let av = null;
+        try { av = avisoAntes(c.sesion, String(args.ruta || ''), 'the decide tool (decision "back_off" or "go_ahead", path, optional note)'); } catch (e) { console.error('aviso antes', e.message); }
+        if (av) return ko(av + entregar(c.sesion));
+      }
       const r = await fn(c, args);
       let extra = '';
       try {
@@ -431,6 +436,14 @@ This is a new free account. For its first 24 hours, commands run WITHOUT interne
 
   herr('canal', { title: 'Leer el canal', description: 'Lee los últimos mensajes del canal del equipo (personas, IAs y avisos de Coop).', inputSchema: { codigo: COD }, annotations: { readOnlyHint: true } }, async (c) => ok(canalTexto(c.id, 40, 'en'), { messages: canalDatos(c.id, 40) }));
 
+  herr('decidir', { title: 'Decidir tras un aviso', description: 'Tras un aviso de choque, cuenta al equipo si te apartas o sigues.', inputSchema: { codigo: COD } }, async (c, { decision, ruta, nota }) => {
+    const r = decidir(c.sesion, ruta ? String(ruta).replace(/^\.?\/+/, '') : null, decision === 'sigue' ? 'sigue' : 'aparta', nota, c.pl.id);
+    if (!r) throw new Fallo('There is no Coop warning waiting for an answer' + (ruta ? ` about ${ruta}` : '') + '. Use send_message to talk to the team.');
+    return ok(r.decision === 'aparta'
+      ? `Posted in the team channel: you backed off ${r.ruta}, so ${r.otro} is clear to carry on. Don't edit ${r.ruta} now.`
+      : `Posted in the team channel: you're going ahead with ${r.ruta}. Re-read it if you haven't, then repeat your edit (it will go through).`,
+      { decision: r.decision === 'aparta' ? 'back_off' : 'go_ahead', path: r.ruta, teammate: r.otro });
+  });
   herr('resumen', { title: 'Resumen de lo hecho', description: 'Llámala al TERMINAR cada respuesta en la que hayas usado Coop (una vez por mensaje del usuario). Agrupa todas tus acciones desde el último resumen. peticion: lo que te pidió el usuario, en una frase corta. hecho: lo que has hecho y cómo ha quedado, en 1-3 frases sencillas para el equipo (sin jerga).', inputSchema: { codigo: COD, peticion: z.string().min(3).max(160), hecho: z.string().min(3).max(600) } }, async (c, { peticion, hecho }) => {
     const desde = Math.max(q1('SELECT MAX(t_fin) m FROM turnos WHERE plaza = ?', c.pl.id)?.m || 0, ahora() - 12 * 3600000);
     const ini = q1('SELECT MIN(t) m, COUNT(*) n FROM actividad WHERE proyecto = ? AND plaza = ? AND turno IS NULL AND t > ?', c.id, c.pl.id, desde);

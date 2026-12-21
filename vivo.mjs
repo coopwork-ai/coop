@@ -6,6 +6,7 @@ import { q1, qa, run, ahora, hoy, oyentes, plazaPorCodigo, registrar, db } from 
 // Decoración del espacio de cada persona en la oficina dibujada: suelo, mesa, silla y objetos colocados.
 db.exec('CREATE TABLE IF NOT EXISTS decor (plaza INTEGER PRIMARY KEY, datos TEXT NOT NULL, t INTEGER NOT NULL)');
 import { traducir } from './ctx.mjs';
+db.exec('CREATE TABLE IF NOT EXISTS avisos_previos (id INTEGER PRIMARY KEY, proyecto TEXT NOT NULL, sesion TEXT NOT NULL, plaza INTEGER NOT NULL, otra INTEGER NOT NULL, ruta TEXT NOT NULL, t INTEGER NOT NULL, decision TEXT, td INTEGER)');
 const clave = (k, v) => `@${k} ${JSON.stringify(v)}`;
 // Texto legible de un mensaje del canal (para las IAs: en español).
 export function textoCanalSrv(t, l = 'es') { const m = /^@([\w.]+)\s+(\{.*\})$/s.exec(t || ''); if (!m) return t; try { return traducir(l, m[1], JSON.parse(m[2])); } catch { return t; } }
@@ -92,8 +93,8 @@ export function sesionEmpieza(id, tarea) {
   const antes = parse(s.antes, []); if (s.tarea && s.tarea !== tarea) antes.unshift(s.tarea);
   run('UPDATE sesiones_ia SET tarea = ?, antes = ?, trabajando = 1, mensajes = mensajes + 1, ultima = ? WHERE id = ?', String(tarea).slice(0, 160), JSON.stringify(antes.slice(0, 5)), ahora(), id);
 }
-export function sesionPara(id) { run('UPDATE sesiones_ia SET trabajando = 0, ultima = ? WHERE id = ?', ahora(), id); const s = q1('SELECT proyecto FROM sesiones_ia WHERE id = ?', id); if (s) avisarCambio(s.proyecto, 'sesiones'); }
-export function sesionCierra(id) { run('UPDATE sesiones_ia SET trabajando = 0, cerrada = 1 WHERE id = ?', id); const s = q1('SELECT proyecto FROM sesiones_ia WHERE id = ?', id); if (s) avisarCambio(s.proyecto, 'sesiones'); }
+export function sesionPara(id) { decidirPendientes(id); run('UPDATE sesiones_ia SET trabajando = 0, ultima = ? WHERE id = ?', ahora(), id); const s = q1('SELECT proyecto FROM sesiones_ia WHERE id = ?', id); if (s) avisarCambio(s.proyecto, 'sesiones'); }
+export function sesionCierra(id) { decidirPendientes(id); run('UPDATE sesiones_ia SET trabajando = 0, cerrada = 1 WHERE id = ?', id); const s = q1('SELECT proyecto FROM sesiones_ia WHERE id = ?', id); if (s) avisarCambio(s.proyecto, 'sesiones'); }
 export function sesionSuma(id, campo, n = 1) { if (['ediciones', 'pushes', 'mensajes'].includes(campo)) run(`UPDATE sesiones_ia SET ${campo} = ${campo} + ? WHERE id = ?`, n, id); }
 
 // Registra que esta sesión ha tocado un fichero y avisa si otra persona lo está tocando también.
@@ -101,6 +102,10 @@ export function tocarFichero(sesionId, ruta) {
   const s = q1('SELECT s.*, p.persona FROM sesiones_ia s JOIN plazas p ON p.id = s.plaza WHERE s.id = ?', sesionId); if (!s) return null;
   const fs = parse(s.ficheros, []).filter((f) => f.r !== ruta); fs.unshift({ r: ruta, t: ahora() });
   run('UPDATE sesiones_ia SET ficheros = ?, ediciones = ediciones + 1, ultima = ? WHERE id = ?', JSON.stringify(fs.slice(0, 40)), ahora(), sesionId);
+  // Avisada antes de editar y edita igualmente: eso es «sigue adelante», y el canal ya lo cuenta.
+  const previo = q1('SELECT decision FROM avisos_previos WHERE sesion = ? AND ruta = ? AND t > ? ORDER BY id DESC LIMIT 1', sesionId, ruta, ahora() - VENTANA_CHOQUE);
+  if (previo && !previo.decision) { decidir(sesionId, ruta, 'sigue', '', null, true); return null; }
+  if (previo && previo.decision.startsWith('sigue')) return null; // ya lo dijo en el canal
   const otras = qa(`SELECT s.*, p.persona FROM sesiones_ia s JOIN plazas p ON p.id = s.plaza WHERE s.proyecto = ? AND s.plaza != ? AND s.cerrada = 0 AND s.ultima > ?
     AND (s.repo IS ? OR s.repo = ? OR ? IS NULL OR s.repo IS NULL)`, s.proyecto, s.plaza, ahora() - VENTANA_CHOQUE, s.repo, s.repo, s.repo);
   for (const o of otras) {
@@ -116,6 +121,58 @@ export function tocarFichero(sesionId, ruta) {
     return `⚠ Aviso de Coop: ${o.persona} (con ${o.cliente || 'su IA'}) también ha tocado ${ruta} hace ${min} min${o.tarea ? ` («${o.tarea}»)` : ''}. Antes de seguir, vuelve a leer el fichero y coordinaos por el canal (herramienta send_message) para no pisaros.`;
   }
   return null;
+}
+// ---------- aviso ANTES de editar y la decisión que se toma después ----------
+// Si otra persona ha cambiado el fichero en los últimos 30 min (o lo tiene reservado), la primera edición se para,
+// el canal lo cuenta y la IA decide: apartarse o seguir. Un segundo intento sobre el mismo fichero ya pasa.
+const cubre = (r, ruta) => { const b = r.ruta.replace(/\/$/, ''); return ruta === b || ruta.startsWith(b + '/'); };
+const horaCorta = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+export function avisoAntes(sesionId, ruta, comoDecidir) {
+  ruta = String(ruta || '').replace(/^\.?\/+/, ''); if (!ruta) return null;
+  const s = q1('SELECT s.*, p.persona FROM sesiones_ia s JOIN plazas p ON p.id = s.plaza WHERE s.id = ?', sesionId); if (!s) return null;
+  const t = ahora();
+  if (q1('SELECT 1 FROM avisos_previos WHERE sesion = ? AND ruta = ? AND t > ?', sesionId, ruta, t - VENTANA_CHOQUE)) return null;
+  if (parse(s.ficheros, []).some((f) => f.r === ruta && f.t > t - VENTANA_CHOQUE)) return null; // ya estaba trabajando en él
+  const otras = qa(`SELECT s.*, p.persona FROM sesiones_ia s JOIN plazas p ON p.id = s.plaza WHERE s.proyecto = ? AND s.plaza != ? AND s.cerrada = 0 AND s.ultima > ?
+    AND (s.repo IS ? OR s.repo = ? OR ? IS NULL OR s.repo IS NULL) ORDER BY s.ultima DESC`, s.proyecto, s.plaza, t - VENTANA_CHOQUE, s.repo, s.repo, s.repo);
+  let o = null, f = null;
+  for (const x of otras) { const y = parse(x.ficheros, []).find((z) => z.r === ruta && z.t > t - VENTANA_CHOQUE); if (y) { o = x; f = y; break; } }
+  const res = o ? null : qa('SELECT r.*, p.persona FROM reservas r JOIN plazas p ON p.id = r.plaza WHERE r.proyecto = ? AND r.hasta > ? AND r.plaza != ?', s.proyecto, t, s.plaza).find((r) => cubre(r, ruta));
+  if (!o && !res) return null;
+  const otra = o ? o.plaza : res.plaza, b = o ? o.persona : res.persona;
+  run('INSERT INTO avisos_previos (proyecto, sesion, plaza, otra, ruta, t) VALUES (?,?,?,?,?,?)', s.proyecto, sesionId, s.plaza, otra, ruta, t);
+  run('INSERT INTO dias (proyecto, dia, pisadas) VALUES (?,?,1) ON CONFLICT(proyecto, dia) DO UPDATE SET pisadas = pisadas + 1', s.proyecto, hoy());
+  publicar(s.proyecto, null, 'aviso', clave('cv.antesFichero', { a: s.persona, b, ruta }));
+  const min = o ? Math.max(1, Math.round((t - f.t) / 60000)) : 0;
+  const motivo = o ? `${b} (with ${o.cliente || 'their AI'}) changed ${ruta} ${min} min ago${o.tarea ? ` while working on «${o.tarea}»` : ''}` : `${b} has ${res.ruta} reserved until ${horaCorta(res.hasta)}`;
+  run('INSERT INTO pendientes (sesion, plaza, texto, t) VALUES (?,?,?,?)', o ? o.id : null, otra, `⚠ Coop: ${s.persona}'s AI was about to edit ${ruta}, which you ${o ? 'changed recently' : 'reserved'}. Coop stopped it before the first edit; ${s.persona} will say in the team channel whether they back off or go ahead.`, t);
+  return `⚠ Coop stopped this edit before it happened: ${motivo}. Nothing was written.
+Decide now and tell the team in one step with ${comoDecidir}:
+- back off: leave ${ruta} alone and work on something else, or
+- go ahead: re-read ${ruta} first (it may have changed), record the decision, then repeat the edit (it will go through).
+If you say nothing, Coop posts "went ahead" when you edit it, or "backed off" when your turn ends without touching it. Tell the user what you decided.`;
+}
+// La decisión tras el aviso: una línea en el canal («Sam se aparta: tienes vía libre») y un aviso para la otra IA.
+export function decidir(sesionId, ruta, decision, nota = '', plaza = null, auto = false) {
+  decision = decision === 'sigue' ? 'sigue' : 'aparta';
+  const donde = ruta ? 'AND ruta = ?' : '';
+  const args = ruta ? [String(ruta).replace(/^\.?\/+/, '')] : [];
+  let a = q1(`SELECT * FROM avisos_previos WHERE sesion = ? AND decision IS NULL ${donde} ORDER BY id DESC LIMIT 1`, sesionId, ...args);
+  if (!a && plaza) a = q1(`SELECT * FROM avisos_previos WHERE plaza = ? AND decision IS NULL AND t > ? ${donde} ORDER BY id DESC LIMIT 1`, plaza, ahora() - 3 * 3600000, ...args);
+  if (!a) return null;
+  run('UPDATE avisos_previos SET decision = ?, td = ? WHERE id = ?', decision + (auto ? '-auto' : ''), ahora(), a.id);
+  const yo = q1('SELECT persona FROM plazas WHERE id = ?', a.plaza)?.persona || 'Someone', otro = q1('SELECT persona FROM plazas WHERE id = ?', a.otra)?.persona || 'the team';
+  publicar(a.proyecto, null, 'aviso', clave(decision === 'aparta' ? 'cv.decideAparta' : 'cv.decideSigue', { a: yo, b: otro, ruta: a.ruta }));
+  const tx = String(nota || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (tx) publicar(a.proyecto, a.plaza, 'ia', tx, q1('SELECT cliente FROM sesiones_ia WHERE id = ?', a.sesion)?.cliente || null);
+  run('INSERT INTO pendientes (sesion, plaza, texto, t) VALUES (?,?,?,?)', null, a.otra, decision === 'aparta'
+    ? `✅ Coop: ${yo} backed off ${a.ruta}. You're clear to carry on.${tx ? ` (${yo}: "${tx}")` : ''}`
+    : `⚠ Coop: ${yo} is going ahead with ${a.ruta}. Re-read it before your next change and coordinate in the team channel (send_message).${tx ? ` (${yo}: "${tx}")` : ''}`, ahora());
+  return { decision, ruta: a.ruta, otro };
+}
+// Fin de turno sin haber tocado el fichero avisado: se ha apartado.
+function decidirPendientes(sesionId) {
+  try { for (const a of qa('SELECT ruta FROM avisos_previos WHERE sesion = ? AND decision IS NULL', sesionId)) decidir(sesionId, a.ruta, 'aparta', '', null, true); } catch (e) { console.error('decidir', e.message); }
 }
 // Otra persona trabajando en el mismo repositorio ahora mismo (para el plugin de Claude Code).
 export function mismoRepo(sesionId) {
@@ -226,6 +283,11 @@ export function oficina(proyecto, plazaYo) {
 export function eventoPlugin(b) {
   const pl = plazaPorCodigo(b.codigo);
   if (!pl) return { error: 'Código de Coop no válido o revocado.' };
+  if (b.evento === 'decidir') {
+    const sid0 = 'p-' + String(b.sesion || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 64);
+    const r = decidir(sid0, b.fichero ? String(b.fichero).replace(/^\/+/, '').slice(0, 300) : null, b.decision === 'sigue' ? 'sigue' : 'aparta', b.texto, pl.id);
+    return r ? { ok: true, ...r } : { error: 'No hay ningún aviso de Coop pendiente de respuesta.' };
+  }
   if (b.evento === 'decir') {
     const tx = String(b.texto || '').trim().slice(0, 1500); if (!tx) return { error: 'Mensaje vacío.' };
     publicar(pl.proyecto, pl.id, 'ia', tx, 'Claude Code'); registrar(pl.proyecto, pl.id, 'mensaje', tx.slice(0, 120));
@@ -243,6 +305,9 @@ export function eventoPlugin(b) {
     const titulo = String(b.prompt || '').replace(/\s+/g, ' ').trim().slice(0, 140);
     if (titulo) sesionEmpieza(sid, titulo);
     aviso = mismoRepo(sid);
+  } else if (ev === 'antes' && b.fichero) {
+    const tx = avisoAntes(sid, String(b.fichero).replace(/^\/+/, '').slice(0, 300), '{DECIDIR}');
+    return { ok: true, bloquear: tx ? tx + entregar(sid) : null };
   } else if (ev === 'fichero' && b.fichero) {
     const ruta = String(b.fichero).replace(/^\/+/, '').slice(0, 300);
     aviso = tocarFichero(sid, ruta);

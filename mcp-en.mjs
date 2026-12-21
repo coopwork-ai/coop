@@ -9,7 +9,7 @@ export const EN = {
   buscar: 'search_code', ejecutar: 'run_command', guardar_version: 'save_version', historial: 'history', vista_previa: 'preview',
   captura: 'screenshot', tareas: 'list_tasks', tarea_nueva: 'add_task', tarea_actualizar: 'update_task', notas: 'list_notes',
   nota_nueva: 'add_note', nota_borrar: 'delete_note', archivos: 'shared_files', ver_archivo: 'view_file', empiezo: 'start_turn',
-  mensaje: 'send_message', canal: 'read_channel', resumen: 'finish_turn', reservar: 'reserve_files',
+  mensaje: 'send_message', canal: 'read_channel', resumen: 'finish_turn', reservar: 'reserve_files', decidir: 'decide',
 };
 const ES = Object.fromEntries(Object.entries(EN).map(([a, b]) => [b, a]));
 
@@ -19,13 +19,14 @@ const ARG = {
   cambios: 'changes', texto: 'text', regex: 'regex', comando: 'command', segundos: 'seconds', mensaje: 'message', diff: 'diff',
   movil: 'mobile', pagina_completa: 'full_page', esperar_ms: 'wait_ms', todas: 'all', titulo: 'title', detalle: 'detail',
   para_mi: 'assign_to_me', id: 'id', tomar: 'take', soltar: 'release', estado: 'status', tipo: 'type', tarea: 'task',
-  peticion: 'request', hecho: 'done', rutas: 'paths', minutos: 'minutes', liberar: 'release',
+  peticion: 'request', hecho: 'done', rutas: 'paths', minutos: 'minutes', liberar: 'release', nota: 'note',
 };
 const CAMBIO = { buscar: 'find', reemplazar: 'replace', todas: 'all' };
+const DECISION = { aparta: 'back_off', sigue: 'go_ahead' };
 const ESTADO = { pendiente: 'todo', en_curso: 'in_progress', hecha: 'done' };
 const TIPO = { decision: 'decision', aviso: 'warning', idea: 'idea', pendiente: 'todo', nota: 'note' };
 const inv = (o) => Object.fromEntries(Object.entries(o).map(([a, b]) => [b, a]));
-const ESTADO_ES = inv(ESTADO), TIPO_ES = inv(TIPO), CAMBIO_ES = inv(CAMBIO);
+const DECISION_ES = inv(DECISION), ESTADO_ES = inv(ESTADO), TIPO_ES = inv(TIPO), CAMBIO_ES = inv(CAMBIO);
 
 const CODE = z.string().describe('Your Coop seat code (the one the user gave you, e.g. coop-abc123…). Pass it in EVERY call.');
 const DEF = {
@@ -61,6 +62,8 @@ const DEF = {
   canal: ['Read channel', 'Reads the latest messages in the team channel (people, AIs and Coop notices).', { code: CODE }, true],
   resumen: ['Finish turn', 'Call it at the END of each reply where you used Coop (once per user message). Groups all your actions since the last summary. request: what the user asked, in one short sentence. done: what you did and how it turned out, in 1-3 simple sentences for the team (no jargon).',
     { code: CODE, request: z.string().min(3).max(160), done: z.string().min(3).max(600) }],
+  decidir: ['Decide after a warning', "Coop stops your first edit of a file a teammate changed in the last 30 minutes (or has reserved) and asks you to decide. Use this to tell the team in one line: back_off (you leave the file alone and they're clear to carry on) or go_ahead (you re-read it and continue; then repeat your edit). path: the file the warning was about (omit for the latest warning). note: optional short reason, shown in the channel.",
+    { code: CODE, decision: z.enum(['back_off', 'go_ahead']), path: z.string().max(300).optional(), note: z.string().max(300).optional() }],
   reservar: ['Reserve files', 'Reserves files or folders (e.g. "src/map/") so others don\'t edit them while you work. minutes: duration (default 60, max 480). release=true removes your reservations on those paths (or all of them if you pass no paths).',
     { code: CODE, paths: z.array(z.string()).max(20).optional(), minutes: z.number().int().min(5).max(480).optional(), release: z.boolean().optional() }],
 };
@@ -81,6 +84,7 @@ export function argsAEs(es, a = {}) {
     if (kk === 'cambios' && Array.isArray(v)) vv = v.map((c) => Object.fromEntries(Object.entries(c || {}).map(([ck, cv]) => [CAMBIO_ES[ck] || ck, cv])));
     if (kk === 'estado') vv = ESTADO_ES[v] || v;
     if (kk === 'tipo') vv = TIPO_ES[v] || v;
+    if (kk === 'decision') vv = DECISION_ES[v] || v;
     r[kk] = vv;
   }
   return r;
