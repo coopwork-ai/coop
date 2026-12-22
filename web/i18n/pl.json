@@ -876,5 +876,10 @@
 "gal.usar": "Użyj w Coop",
 "gal.notaIdioma": "Przykładowe teksty są po angielsku: twoja AI przetłumaczy je w chwilę.",
 "gal.comoT": "Jak z nich korzystać",
-"gal.comoD": "Tworząc projekt w Coop, wybierz „Strona z szablonu”, a potem wygląd. Projekt startuje z całą stroną, przykładowymi zdjęciami i ich autorami. Potem każdy podłącza swoją AI i prosi o zmiany: inne teksty, wasze zdjęcia, nowe sekcje albo tłumaczenie."
+"gal.comoD": "Tworząc projekt w Coop, wybierz „Strona z szablonu”, a potem wygląd. Projekt startuje z całą stroną, przykładowymi zdjęciami i ich autorami. Potem każdy podłącza swoją AI i prosi o zmiany: inne teksty, wasze zdjęcia, nowe sekcje albo tłumaczenie.",
+"of.subT": "Podagenci ({n})",
+"of.acEdit": "Edytuje {f}",
+"of.acLee": "Czyta {f}",
+"of.acCmd": "Uruchamia {c}",
+"ent.nuevo": "Pierwszy raz? Konto utworzy się tym samym kodem."
 }

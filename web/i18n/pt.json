@@ -751,5 +751,10 @@
 "gal.usar": "Usar no Coop",
 "gal.notaIdioma": "Os textos de exemplo estão em inglês: sua IA pode traduzi-los num instante.",
 "gal.comoT": "Como usar",
-"gal.comoD": "Ao criar um projeto no Coop, escolha “Site a partir de modelo” e o design. O projeto já nasce com o site completo, as fotos de exemplo e os créditos. Depois cada pessoa conecta a sua IA e pede as mudanças: trocar textos, colocar suas fotos, adicionar seções ou traduzir."
+"gal.comoD": "Ao criar um projeto no Coop, escolha “Site a partir de modelo” e o design. O projeto já nasce com o site completo, as fotos de exemplo e os créditos. Depois cada pessoa conecta a sua IA e pede as mudanças: trocar textos, colocar suas fotos, adicionar seções ou traduzir.",
+"of.subT": "Subagentes ({n})",
+"of.acEdit": "Editando {f}",
+"of.acLee": "Lendo {f}",
+"of.acCmd": "Executando {c}",
+"ent.nuevo": "É novo por aqui? Sua conta é criada com o mesmo código."
 }

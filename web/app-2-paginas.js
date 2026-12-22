@@ -51,7 +51,7 @@ function entrar() {
     ${LOGO.replace('<svg', '<svg width="38" height="38"')}
     <h1 id="ac-tit">${_('ent.t')}</h1>
     <p class="suave" id="ac-txt" style="margin:0">${_('ent.d')}</p>
-    <form id="f1"><label class="campo">${_('ent.correo')}<input type="email" id="email" placeholder="${esc(_('ent.correoPh'))}" autocomplete="email" required dir="ltr"></label><button class="btn acento">${_('ent.enviar')}</button></form>
+    <form id="f1"><label class="campo">${_('ent.correo')}<input type="email" id="email" placeholder="${esc(_('ent.correoPh'))}" autocomplete="email" required dir="ltr"></label><button class="btn acento">${_('ent.enviar')}</button><p class="tenue" style="margin:0">${_('ent.nuevo')}</p></form>
     <form id="f2" class="oculto"><label class="campo">${_('ent.codigo')}<input id="cod" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required dir="ltr"></label><button class="btn acento">${_('ent.entrar')}</button><button type="button" class="btn fant" id="otro">${_('ent.otro')}</button></form>
     <div class="error" id="err"></div>
   </div></div>`;

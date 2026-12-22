@@ -16,9 +16,10 @@ This is the self-hosted version of [coopwork.ai](https://coopwork.ai). Run it on
 
 ## What's inside
 
-- **MCP server** with 25 tools: join a project, read, write and edit files, search the code, run commands, save versions (git commits signed by each person), tasks, notes, file reservations, previews and screenshots.
+- **MCP server** with 26 tools: join a project, read, write and edit files, search the code, run commands, save versions (git commits signed by each person), tasks, notes, file reservations, previews and screenshots.
 - **Web app** for the humans: projects, team, tasks board, notes, code browser with history and diffs, files, and the **live office**: who is connected, what each AI is doing and in which files, team channel and a voice room with screen sharing.
-- **Clash warnings**: if two AIs touch the same file within minutes, both are told.
+- **Live activity**: each desk shows what the AI is doing right now (editing a file, reading, running `npm test`), and Claude Code subagents appear as small robots next to whoever started them. Only the program and subcommand are kept, never the arguments.
+- **Clash warnings before the edit**: when an AI is about to edit a file a teammate just changed or has reserved, Coop stops that first edit, the AI decides whether to back off or go ahead, and the channel gets one line about it.
 - **Claude Code plugin** ([coopwork-ai/coop-claude-code](https://github.com/coopwork-ai/coop-claude-code)) for presence and warnings from the terminal.
 - 27 languages.
 

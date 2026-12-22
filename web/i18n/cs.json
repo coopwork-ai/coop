@@ -876,5 +876,10 @@
 "gal.usar": "Použít v Coop",
 "gal.notaIdioma": "Ukázkové texty jsou v angličtině: vaše AI je přeloží během chvilky.",
 "gal.comoT": "Jak se používají",
-"gal.comoD": "Při vytváření projektu v Coop zvolte „Web ze šablony“ a pak návrh. Projekt začne s celým webem, ukázkovými fotkami a jejich autory. Potom každý připojí svou AI a požádá o změny: upravit texty, dát vaše fotky, přidat sekce nebo web přeložit."
+"gal.comoD": "Při vytváření projektu v Coop zvolte „Web ze šablony“ a pak návrh. Projekt začne s celým webem, ukázkovými fotkami a jejich autory. Potom každý připojí svou AI a požádá o změny: upravit texty, dát vaše fotky, přidat sekce nebo web přeložit.",
+"of.subT": "Podagenti ({n})",
+"of.acEdit": "Upravuje {f}",
+"of.acLee": "Čte {f}",
+"of.acCmd": "Spouští {c}",
+"ent.nuevo": "Jsi tu poprvé? Účet se vytvoří stejným kódem."
 }

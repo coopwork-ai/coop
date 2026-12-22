@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS estados (plaza INTEGER PRIMARY KEY, estado TEXT NOT N
 CREATE TABLE IF NOT EXISTS tiempo (plaza INTEGER NOT NULL, dia TEXT NOT NULL, seg INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (plaza, dia));
 CREATE TABLE IF NOT EXISTS dias (proyecto TEXT NOT NULL, dia TEXT NOT NULL, juntos INTEGER NOT NULL DEFAULT 0, pisadas INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (proyecto, dia));
 `);
+for (const col of ['accion TEXT', "subagentes TEXT NOT NULL DEFAULT '[]'"]) { try { db.exec(`ALTER TABLE sesiones_ia ADD COLUMN ${col}`); } catch {} }
 export const hoy = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
 // Quien escuche (la oficina en directo) recibe cada acción registrada.
 export const oyentes = { registrar: null };

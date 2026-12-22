@@ -851,5 +851,10 @@
 "gal.usar": "Folosește-l în Coop",
 "gal.notaIdioma": "Textele de exemplu sunt în engleză: IA ta le poate traduce într-o clipă.",
 "gal.comoT": "Cum se folosesc",
-"gal.comoD": "Când creezi un proiect în Coop, alege „Site dintr-un șablon” și apoi designul. Proiectul pornește cu site-ul complet, fotografiile de exemplu și creditele lor. Apoi fiecare își conectează IA și cere modificările: alte texte, fotografiile voastre, secțiuni noi sau traducere."
+"gal.comoD": "Când creezi un proiect în Coop, alege „Site dintr-un șablon” și apoi designul. Proiectul pornește cu site-ul complet, fotografiile de exemplu și creditele lor. Apoi fiecare își conectează IA și cere modificările: alte texte, fotografiile voastre, secțiuni noi sau traducere.",
+"of.subT": "Subagenți ({n})",
+"of.acEdit": "Editează {f}",
+"of.acLee": "Citește {f}",
+"of.acCmd": "Rulează {c}",
+"ent.nuevo": "Ești nou aici? Contul tău se creează cu același cod."
 }

@@ -40,5 +40,13 @@ sc add_task "{\"code\":\"$CH2\",\"title\":\"Footer\",\"assign_to_me\":true}" | p
 sc send_message "{\"code\":\"$CH2\",\"text\":\"Footer is mine\"}" >/dev/null
 sc read_channel "{\"code\":\"$CH1\"}" | python3 -c 'import sys,json;m=json.load(sys.stdin)["messages"];assert any(x["text"]=="Footer is mine" and x["kind"]=="ai" and x["author"]=="Ben" for x in m)' && ok "structured read_channel" || ko "structured read_channel"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST $B/mcp -H 'x-coop-client-key: not-a-key' -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')" = 401 ] && ok "unknown client key rejected" || ko "unknown client key"
+ev(){ curl -s -X POST $B/plugin/evento -H 'content-type: application/json' -d "{\"codigo\":\"$C1\",\"sesion\":\"e2e-1\",\"repo\":\"demo\",$1}" >/dev/null; }
+of(){ api $B/api/proyectos/$ID/oficina; }
+ev '"evento":"mensaje","prompt":"Build the footer"'
+ev '"evento":"subagente","k":"t1","tipo":"Explore","desc":"Find the styles"'
+ev '"evento":"latido","comando":"TOKEN=secret123 npm test --key abc"'
+of | python3 -c 'import sys,json;raw=sys.stdin.read();d=json.loads(raw);s=[x for x in d["sesiones"] if x.get("subagentes")][0];assert s["subagentes"][0]["tipo"]=="Explore" and not s["subagentes"][0]["hecho"];assert s["accion"]=={"t":"cmd","x":"npm test"};assert "secret123" not in raw' && ok "live action and subagent in the office (no command arguments stored)" || { ko "live action and subagent"; of | head -c 600; }
+ev '"evento":"subagente_vuelve","k":"t1"'
+of | python3 -c 'import sys,json;d=json.load(sys.stdin);assert all(z["hecho"] for x in d["sesiones"] for z in x["subagentes"])' && ok "subagent finishes" || ko "subagent finishes"
 echo "PROJECT=$ID" > ${STATE_OUT:-/dev/null}
 echo; [ $FALLOS -eq 0 ] && echo "ALL OK" || echo "$FALLOS FAILED"; exit $FALLOS

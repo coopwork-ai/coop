@@ -8,11 +8,11 @@
     "source": "github"
   },
   "websiteUrl": "https://coopwork.ai",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/coopwork-ai/coop:0.3.1",
+      "identifier": "ghcr.io/coopwork-ai/coop:0.4.0",
       "transport": {
         "type": "streamable-http",
         "url": "http://localhost:8080/mcp"

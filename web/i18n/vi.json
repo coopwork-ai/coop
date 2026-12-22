@@ -751,5 +751,10 @@
 "gal.usar": "Dùng trong Coop",
 "gal.notaIdioma": "Chữ mẫu bằng tiếng Anh: AI của bạn có thể dịch ngay.",
 "gal.comoT": "Cách dùng",
-"gal.comoD": "Khi tạo dự án trong Coop, chọn “Trang web từ mẫu” rồi chọn thiết kế. Dự án bắt đầu với trang web hoàn chỉnh, ảnh mẫu và ghi nguồn. Sau đó mỗi người kết nối AI của mình và yêu cầu thay đổi: sửa chữ, thay ảnh, thêm phần hoặc dịch."
+"gal.comoD": "Khi tạo dự án trong Coop, chọn “Trang web từ mẫu” rồi chọn thiết kế. Dự án bắt đầu với trang web hoàn chỉnh, ảnh mẫu và ghi nguồn. Sau đó mỗi người kết nối AI của mình và yêu cầu thay đổi: sửa chữ, thay ảnh, thêm phần hoặc dịch.",
+"of.subT": "Tác tử phụ ({n})",
+"of.acEdit": "Đang sửa {f}",
+"of.acLee": "Đang đọc {f}",
+"of.acCmd": "Đang chạy {c}",
+"ent.nuevo": "Lần đầu đến đây? Tài khoản được tạo bằng chính mã đó."
 }

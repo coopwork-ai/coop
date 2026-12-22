@@ -101,6 +101,9 @@ function enHueco(id, z, cx, base) {
 // Piezas que se alinean con la rejilla de 32 px del pack (mesas y mostradores), apoyadas en «base».
 function piezas(ids, x0, base) { return ids.map((id, k) => { const o = OBJ[id]; return o && { id, x: x0 + k * T + (k === 0 ? o[4] % T : 0), y: base - o[3] }; }).filter(Boolean); }
 
+const rutaCorta = (f) => String(f || '').split('/').slice(-2).join('/');
+function accionTexto(a) { if (!a) return ''; return a.t === 'edit' ? _('of.acEdit', { f: rutaCorta(a.x) }) : a.t === 'read' ? _('of.acLee', { f: rutaCorta(a.x) }) : a.t === 'cmd' ? _('of.acCmd', { c: a.x }) : ''; }
+
 function dibujarSala(D) {
   const { cv, ctx: g, t } = D;
   const S = D.datos(), O = S.of;
@@ -140,7 +143,7 @@ function dibujarSala(D) {
   if (pl.filas > 1) { pon(enHueco(177, LZ, 40, ZH + 70)); pon(enHueco(99, LZ, 168, ZH + 60)); }
   pon(enHueco(200, LZ, 54, L.h - 12)); pon(enHueco(206, LZ, 124, L.h - 12)); pon(enHueco(100, LZ, 170, L.h - 14));
   // puestos
-  const eti = [], personas = [];
+  const eti = [], personas = [], pos = (x, y) => `left:${((x - V.x) / V.w * 100).toFixed(2)}%;top:${((y - V.y) / V.h * 100).toFixed(2)}%`;
   gente.forEach((x, k) => {
     const z = pl.zonas[k];
     const d = editando && x.id === DEC.plaza ? DEC.d : decorDe(x);
@@ -176,6 +179,12 @@ function dibujarSala(D) {
     const camino = dentro && !trabajando && !x.voz && paseo(x, z, pl, ahoraS, D.demo);
     if (camino) personas.push({ x, ...camino, andando: 1, base: camino.cy });
     else if (dentro) personas.push({ x, cx: z.x + 80, cy: sy, trabajando, base: sy + 44 });
+    const sAct = dentro && !editando && ses.find((s) => s.trabajando), txt = sAct && (accionTexto(sAct.accion) || sAct.tarea);
+    if (txt) eti.push(`<span class="of-bur" style="${pos(z.x + 80, z.y + 86)}">${esc(txt)}</span>`);
+    // subagents: small robots next to the desk of whoever started them
+    const subs = ses.flatMap((s) => s.subagentes || []), HUECO_BOT = [138, 116, 44];
+    subs.slice(0, 3).forEach((q, i) => objetos.push({ bot: 1, cx: z.x + HUECO_BOT[i], cy: z.y + 172, color: colorDe(x.persona), hecho: q.hecho, fase: i, base: z.y + 188 }));
+    if (subs.length > 3) eti.push(`<span class="of-bur" style="${pos(z.x + 138, z.y + 152)}">+${subs.length - 3}</span>`);
     const silla = SILLAS[d.c] ?? SILLAS[0];
     pon(marca('c', { ...enHueco(silla, z, 80, 178), base: sy + 46 }));
     if (d.fl) pon(marca('fl', enHueco(d.fl, z, ...HUECO.fl))); else if (mio) D.huecos.push({ hueco: 'fl', x: z.x + 4, y: z.y + 156, w: 30, h: 32, vacio: 1 });
@@ -198,6 +207,7 @@ function dibujarSala(D) {
   ].sort((a, b) => a.b - b.b);
   for (const o of lista) {
     if (o.persona) { if (o.persona.andando) dibujarCaminante(g, o.persona, t); else dibujarPersona(g, o.persona, t); continue; }
+    if (o.bot) { dibujarBot(g, o, t); continue; }
     if (o.robot) { R(o.x - 8, o.y - 2, 16, 7, '#2f3140'); R(o.x - 7, o.y - 3, 14, 2, '#4a4d63'); R(o.x + (o.dir > 0 ? 3 : -5), o.y - 2, 2, 1, t % 8 < 4 ? '#4cc496' : '#2a8a65'); R(o.x - 8, o.y + 5, 16, 1, 'rgba(0,0,0,.25)'); continue; }
     if (o.nota) { R(o.x, o.y, 12, 11, '#ffe680'); R(o.x + 2, o.y + 3, 8, 1, '#a07a2a'); R(o.x + 2, o.y + 6, 6, 1, '#a07a2a'); continue; }
     spr(g, o.id, o.x, o.y);
@@ -392,4 +402,15 @@ function iniciarDemo() {
   if (DEMO?.cv === cv) return;
   if (DEMO?.raf) cancelAnimationFrame(DEMO.raf);
   DEMO = arrancarLienzo(cv, { demo: true, datos: datosDemo, eti: () => document.getElementById('demo-etiquetas') });
+}
+
+// A subagent: metal head, antenna and the colour of the person whose AI started it.
+function dibujarBot(g, o, t) {
+  const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const { cx, cy, color, hecho, fase } = o, b = hecho ? 0 : (t + fase) % 2;
+  R(cx - 9, cy + 2 - b, 18, 12, color); R(cx - 9, cy + 2 - b, 18, 2, 'rgba(255,255,255,.22)');
+  R(cx - 8, cy - 11 - b, 16, 13, hecho ? '#8d93a3' : '#b8bfcc'); R(cx - 8, cy - 11 - b, 16, 2, '#e3e7ee'); R(cx - 8, cy + 1 - b, 16, 1, '#6b7183');
+  R(cx - 10, cy - 7 - b, 2, 5, '#6b7183'); R(cx + 8, cy - 7 - b, 2, 5, '#6b7183');
+  R(cx - 1, cy - 16 - b, 2, 5, '#6b7183'); R(cx - 2, cy - 18 - b, 4, 3, hecho ? '#5a6070' : (t + fase) % 6 < 3 ? '#3ddc97' : '#1f8a63');
+  if (!hecho) { R(cx - 13, cy + 4 + ((t + fase) % 2), 4, 3, '#b8bfcc'); R(cx + 9, cy + 4 + ((t + fase + 1) % 2), 4, 3, '#b8bfcc'); }
 }

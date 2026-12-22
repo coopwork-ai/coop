@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { q1, qa, run, ahora, plazaPorCodigo, PLANES, registrar, TIPOS_NOTA } from './db.mjs';
 import { tipoDe } from './codigo.mjs';
 import { registrarUso, clienteDe } from './usos.mjs';
-import { tocarSesion, sesionEmpieza, sesionPara, tocarFichero, avisoAntes, decidir, sesionSuma, entregar, publicar, canalTexto, canalDatos } from './vivo.mjs';
+import { tocarSesion, sesionEmpieza, sesionPara, tocarFichero, avisoAntes, decidir, sesionSuma, sesionAccion, entregar, publicar, canalTexto, canalDatos } from './vivo.mjs';
 import { chatDeCodigo } from './db.mjs';
 import { nombreEn, defEn, argsAEs } from './mcp-en.mjs';
 import crypto from 'node:crypto';
@@ -156,14 +156,14 @@ function notasTexto(c, conDetalle = false) {
 
 const ok = (text, datos) => ({ content: [{ type: 'text', text }], ...(datos ? { structuredContent: datos } : {}) });
 const ko = (text) => ({ content: [{ type: 'text', text }], isError: true });
-const COD = z.string().describe('Código de Coop de la plaza (el que te dio el usuario, p. ej. coop-abc123…). Pásalo en TODAS las llamadas.');
+const COD = z.string().describe('Código de Coop de la plaza (el que te dio el usuario, p. ej. coop-abc123…). O el código de chat que devuelve entrar.');
 
 export function crearServidorMcp(ctx = {}) {
   const s = new McpServer({ name: 'coop', version: '0.2.0' }, {
     instructions: `Coop: a platform where several people, each with their own AI, work together on the same software project.
-ALWAYS start by calling "join" with the code the user gives you (format coop-xxxx). It returns the project, the team, the tasks, the notes and what the others have changed.
-Pass that same code to EVERY tool (after joining, use the code with "~chat" that join returns). At the START of each user message, call start_turn with one sentence about what you are going to do. At the END of each reply where you used Coop, call finish_turn with what the user asked and what you did: the team sees it in the panel. Work as a team: take a task before starting, reserve the files or folders you will touch a lot, save a version after each step and leave notes for the team.
-Everything you write in tasks and notes is read by PEOPLE (not necessarily programmers) in a panel: short plain-language titles, no jargon; technical details go in the detail field. Reply to the user in their own language.`,
+To work in a Coop project, "join" takes the code the user gives (format coop-xxxx) and returns the project, the team, the tasks, the notes and what the others have changed, plus a chat code (the same code with "~" and four letters) that identifies this conversation in the team's office; the other tools take that code.
+The team follows the work in a live office: start_turn shows a one-line status of what the AI is doing and finish_turn records a short summary of what was asked and done. Tasks, file reservations, versions and notes help several AIs work on the same files without overwriting each other.
+Everything written in tasks and notes is read by PEOPLE (not necessarily programmers) in a panel: short plain-language titles, no jargon; technical details go in the detail field. Reply to the user in their own language.`,
   });
   const herr = (nombre, def, fn) => s.registerTool(nombreEn(nombre), defEn(nombre), async (argsEn) => {
     const args = argsAEs(nombre, argsEn);
@@ -185,21 +185,19 @@ Everything you write in tasks and notes is read by PEOPLE (not necessarily progr
       try {
         if (nombre === 'escribir' || nombre === 'editar') { const aviso = tocarFichero(c.sesion, String(args.ruta || '').replace(/^\.?\/+/, '')); if (aviso) extra += '\n\n' + aviso; }
         if (nombre === 'guardar_version' && !/No hay cambios/.test(r?.content?.[0]?.text || '')) sesionSuma(c.sesion, 'pushes');
+        if (nombre === 'ejecutar' && args.comando) sesionAccion(c.sesion, 'cmd', args.comando);
+        if (nombre === 'leer' && args.ruta) sesionAccion(c.sesion, 'read', String(args.ruta).replace(/^\.?\/+/, ''));
         if (nombre === 'resumen') sesionPara(c.sesion);
         extra += entregar(c.sesion);
       } catch (e) { console.error('oficina', e.message); }
       if (extra && r?.content) { const txt = r.content.find((x) => x.type === 'text'); if (txt) txt.text += extra; else r.content.push({ type: 'text', text: extra.trim() }); }
       if (nombre === 'resumen') return r;
       registrar(c.id, c.pl.id, nombre, nombre === 'tarea_actualizar' ? `«${q1('SELECT titulo FROM tareas WHERE id = ?', args.id)?.titulo || '#' + args.id}»${args.tomar ? ' → en curso' : args.soltar ? ' → pendiente' : args.estado ? ' → ' + args.estado.replace('_', ' ') : ''}` : nombre === 'nota_borrar' ? '#' + args.id : args.ruta || args.comando || args.mensaje || args.titulo || args.texto || args.carpeta || (args.rutas || []).join(', ') || '');
-      if (['escribir', 'editar', 'ejecutar', 'guardar_version', 'tarea_nueva', 'tarea_actualizar', 'nota_nueva', 'nota_borrar', 'reservar'].includes(nombre) && r?.content?.[0]?.type === 'text') {
-        const sueltas = q1('SELECT COUNT(*) n FROM actividad WHERE proyecto = ? AND plaza = ? AND turno IS NULL AND t > ?', c.id, c.pl.id, ahora() - 12 * 3600000).n;
-        if (sueltas >= 6 || nombre === 'guardar_version') r.content[0].text += '\n\n(When you finish replying to this user message, call finish_turn.)';
-      }
       return r;
     } catch (e) { if (e instanceof Fallo) return ko(e.message); console.error(nombre, e); return ko('Internal error: ' + (e.code || e.message)); }
   });
 
-  herr('entrar', { title: 'Entrar en un proyecto de Coop', description: 'Primera llamada obligatoria. Con el código que te dé el usuario, devuelve todo lo necesario para trabajar: proyecto, equipo, plan, tareas, reservas, notas, novedades y ficheros.', inputSchema: { codigo: COD, ia: z.string().max(40).optional().describe('Qué IA eres (Claude, ChatGPT, Gemini…), para que el equipo lo sepa.') } }, async (c, { ia }) => {
+  herr('entrar', { title: 'Entrar en un proyecto de Coop', description: 'Entra en un proyecto con el código que te dé el usuario y devuelve proyecto, equipo, plan, tareas, reservas, notas, novedades y ficheros.', inputSchema: { codigo: COD, ia: z.string().max(40).optional().describe('Qué IA eres (Claude, ChatGPT, Gemini…), para que el equipo lo sepa.') } }, async (c, { ia }) => {
     const desde = c.pl.ultima_vez;
     run('UPDATE plazas SET ultima_vez = ?, ia = COALESCE(?, ia) WHERE id = ?', ahora(), ia ? String(ia).slice(0, 40) : null, c.pl.id);
     const mb = await discoMB(c.id);
@@ -207,7 +205,7 @@ Everything you write in tasks and notes is read by PEOPLE (not necessarily progr
     const datos = { project: { id: c.id, name: c.pr.nombre, preview_url: urlVista(c.pr) }, you: { name: c.pl.persona, role: c.pl.dueño ? 'owner' : 'member' }, chat_code: c.codigoChat, team: equipoDatos(c), open_tasks: tareasDatos(c), notes: notasDatos(c), plan: { name: c.plan.nombre, people_per_project: c.plan.plazas } };
     return ok(`Hi, ${c.pl.persona}. You are in the project "${c.pr.nombre}" (${c.id}) as ${c.pl.dueño ? 'owner' : 'member'}.
 
-IMPORTANT: from now on use this code in EVERY call: ${c.codigoChat}
+Your chat code for the other Coop tools: ${c.codigoChat}
 (It is your code plus "~${c.chat}", which identifies this chat in the team's office.)
 
 == Team
@@ -239,13 +237,13 @@ ${redVuelveA(c.id) ? `
 This is a new free account. For its first 24 hours, commands run WITHOUT internet access (no npm install, pip install, git clone or calls to external services), for security. Tell the user clearly, in their language: they can either upgrade the plan (Pro or Team: internet comes back immediately) or wait (it returns around ${hora(redVuelveA(c.id))} Madrid time). Meanwhile you can keep working without installing anything: plain HTML/CSS/JS files and libraries loaded from a CDN in the browser work as usual. Do not try to work around this limit.
 ` : ''}
 == How to work here
-1. Ask the user what they want to do today (or suggest the next open task). At the START of each user message, call start_turn with one sentence about what you are going to do: the team sees it live in the office.
+1. Ask the user what they want to do today (or suggest the next open task). start_turn shows the team, live in the office, one sentence about what you are doing.
 2. Before a change: update_task (take=true) and, if you are going to work a lot in one area, reserve_files for those files or folder.
 3. Read before editing. Use edit_file for partial changes and write_file for new files.
 4. Check your work: run_command (tests, build) and screenshot to SEE the website and its errors.
 5. After each step: save_version with a clear message, mark the task as done and, if the team should know something (a decision, a warning), leave an add_note with a short, clear title.
-6. If some time passes, call updates to see what the others have changed.
-7. At the END of each reply to the user (once per user message), call finish_turn: what they asked (one sentence) and what you did (1-3 simple sentences). This is what the team reads in Activity.`, datos);
+6. updates shows what the others have changed since you last looked.
+7. finish_turn records what the user asked (one sentence) and what you did (1-3 simple sentences). This is what the team reads in Activity.`, datos);
   });
 
   herr('novedades', { title: 'Novedades del equipo', description: 'Qué han cambiado los demás desde la última vez que miraste (ficheros, versiones, tareas).', inputSchema: { codigo: COD }, annotations: { readOnlyHint: true } }, async (c) => {
@@ -423,9 +421,9 @@ This is a new free account. For its first 24 hours, commands run WITHOUT interne
     return ok(`${r0} · ${humano(st.size)}\n\n${txt.length > 60000 ? txt.slice(0, 60000) + '\n… (cut)' : txt}`);
   });
 
-  herr('empiezo', { title: 'Empiezo una tarea', description: 'Llámala al EMPEZAR cada mensaje del usuario, con una frase corta de lo que vas a hacer (p. ej. «Añadiendo el mapa de cafeterías»). El equipo lo ve en directo en la oficina.', inputSchema: { codigo: COD, tarea: z.string().min(3).max(140) } }, async (c, { tarea }) => {
+  herr('empiezo', { title: 'Empiezo una tarea', description: 'Publica una frase corta de lo que va a hacer la IA (p. ej. «Añadiendo el mapa de cafeterías»). El equipo lo ve en directo en la oficina.', inputSchema: { codigo: COD, tarea: z.string().min(3).max(140) } }, async (c, { tarea }) => {
     sesionEmpieza(c.sesion, tarea.trim());
-    return ok(`Noted: "${tarea.trim()}". When you are done, call finish_turn.`);
+    return ok(`Noted: "${tarea.trim()}". The team sees it in the office.`);
   });
 
   herr('mensaje', { title: 'Escribir en el canal', description: 'Escribe un mensaje en el canal del equipo (lo leen las personas en la oficina y las otras IAs). Úsalo para coordinaros: avisar de lo que vas a tocar, pedir algo o contar que has terminado.', inputSchema: { codigo: COD, texto: z.string().min(2).max(1500) } }, async (c, { texto }) => {
@@ -444,7 +442,7 @@ This is a new free account. For its first 24 hours, commands run WITHOUT interne
       : `Posted in the team channel: you're going ahead with ${r.ruta}. Re-read it if you haven't, then repeat your edit (it will go through).`,
       { decision: r.decision === 'aparta' ? 'back_off' : 'go_ahead', path: r.ruta, teammate: r.otro });
   });
-  herr('resumen', { title: 'Resumen de lo hecho', description: 'Llámala al TERMINAR cada respuesta en la que hayas usado Coop (una vez por mensaje del usuario). Agrupa todas tus acciones desde el último resumen. peticion: lo que te pidió el usuario, en una frase corta. hecho: lo que has hecho y cómo ha quedado, en 1-3 frases sencillas para el equipo (sin jerga).', inputSchema: { codigo: COD, peticion: z.string().min(3).max(160), hecho: z.string().min(3).max(600) } }, async (c, { peticion, hecho }) => {
+  herr('resumen', { title: 'Resumen de lo hecho', description: 'Registra un resumen de lo que ha hecho la IA desde el último resumen, que el equipo ve en el panel. peticion: lo que te pidió el usuario, en una frase corta. hecho: lo que has hecho y cómo ha quedado, en 1-3 frases sencillas para el equipo (sin jerga).', inputSchema: { codigo: COD, peticion: z.string().min(3).max(160), hecho: z.string().min(3).max(600) } }, async (c, { peticion, hecho }) => {
     const desde = Math.max(q1('SELECT MAX(t_fin) m FROM turnos WHERE plaza = ?', c.pl.id)?.m || 0, ahora() - 12 * 3600000);
     const ini = q1('SELECT MIN(t) m, COUNT(*) n FROM actividad WHERE proyecto = ? AND plaza = ? AND turno IS NULL AND t > ?', c.id, c.pl.id, desde);
     const r = run('INSERT INTO turnos (proyecto, plaza, peticion, hecho, t_inicio, t_fin) VALUES (?,?,?,?,?,?)', c.id, c.pl.id, peticion.trim(), hecho.trim(), ini.m || ahora(), ahora());

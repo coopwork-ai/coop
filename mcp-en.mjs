@@ -28,9 +28,9 @@ const TIPO = { decision: 'decision', aviso: 'warning', idea: 'idea', pendiente: 
 const inv = (o) => Object.fromEntries(Object.entries(o).map(([a, b]) => [b, a]));
 const DECISION_ES = inv(DECISION), ESTADO_ES = inv(ESTADO), TIPO_ES = inv(TIPO), CAMBIO_ES = inv(CAMBIO);
 
-const CODE = z.string().describe('Your Coop seat code (the one the user gave you, e.g. coop-abc123…). Pass it in EVERY call.');
+const CODE = z.string().describe('Coop seat code the user gave you (e.g. coop-abc123…), or the chat code that join returns.');
 const DEF = {
-  entrar: ['Join a Coop project', 'First call, always. With the code the user gives you, returns everything you need to work: project, team, plan, tasks, file reservations, notes, recent changes and files.',
+  entrar: ['Join a Coop project', 'Joins a Coop project with the code the user gives (format coop-xxxx). Returns the project, team, plan, tasks, file reservations, notes, recent changes and files.',
     { code: CODE, ai: z.string().max(40).optional().describe('Which AI you are (Claude, ChatGPT, Gemini…), so the team knows.') }],
   novedades: ['Team updates', 'What the others have changed since you last looked (files, versions, tasks).', { code: CODE }, true],
   ver_ficheros: ['List files', 'File tree of the project (skips node_modules and .git).', { code: CODE, folder: z.string().optional(), depth: z.number().int().min(1).max(8).optional() }, true],
@@ -44,7 +44,7 @@ const DEF = {
   guardar_version: ['Save version', 'Saves all current changes as a version (a git commit) signed with your name.', { code: CODE, message: z.string().min(1).max(500) }],
   historial: ['History and changes', 'Latest saved versions (who and when) and unsaved changes. diff=true shows the details.', { code: CODE, diff: z.boolean().optional() }, true],
   vista_previa: ['Preview', 'Link to view the project website in a browser. Serves index.html from dist/, build/, out/, public/, web/ or the root (or the folder you give).', { code: CODE, folder: z.string().optional() }],
-  captura: ['Screenshot', 'Opens the project website in a browser and returns a screenshot plus console errors. Use it to check how things look.',
+  captura: ['Screenshot', 'Opens the project website in a browser and returns a screenshot plus console errors.',
     { code: CODE, path: z.string().optional(), mobile: z.boolean().optional(), full_page: z.boolean().optional(), wait_ms: z.number().int().min(0).max(10000).optional() }, true],
   tareas: ['Task board', "Lists the team's tasks (open ones; all=true includes done).", { code: CODE, all: z.boolean().optional() }, true],
   tarea_nueva: ['Add task', "Adds a task to the team's board. assign_to_me=true assigns it to you and sets it in progress.",
@@ -55,12 +55,12 @@ const DEF = {
   nota_nueva: ['Add note', 'Leaves a note for the team. People read it in a panel: title = one short plain-language sentence (max 90 characters, no jargon); detail = the explanation or technical part (optional). type: decision, warning, idea, todo or note.',
     { code: CODE, title: z.string().min(3).max(90), detail: z.string().max(4000).optional(), type: z.enum(['decision', 'warning', 'idea', 'todo', 'note']).optional() }],
   nota_borrar: ['Delete note', 'Deletes a note that is no longer useful (by number).', { code: CODE, id: z.number().int() }],
-  archivos: ['Shared files', 'Lists the documents, data and images the team uploaded from the panel (.archivos/ folder). You can also leave files there for the team (e.g. a report) with write_file.', { code: CODE, folder: z.string().optional() }, true],
+  archivos: ['Shared files', 'Lists the documents, data and images the team uploaded from the panel (.archivos/ folder).', { code: CODE, folder: z.string().optional() }, true],
   ver_archivo: ['View file', 'Looks at an image (you get it as an image) or reads the text of a PDF, Word (.docx), CSV or text file. Meant for shared files (.archivos/…), but works for any path.', { code: CODE, path: z.string() }, true],
-  empiezo: ['Start turn', "Call it at the START of each user message, with a short sentence of what you're about to do (e.g. \"Adding the café map\"). The team sees it live in the office.", { code: CODE, task: z.string().min(3).max(140) }],
-  mensaje: ['Send to channel', "Writes a message in the team channel (read by the people in the office and by the other AIs). Use it to coordinate: say what you're going to touch, ask for something or say you're done.", { code: CODE, text: z.string().min(2).max(1500) }],
+  empiezo: ['Start turn', "Posts a short sentence about what the AI is about to do (e.g. \"Adding the café map\"). The team sees it live in the office.", { code: CODE, task: z.string().min(3).max(140) }],
+  mensaje: ['Send to channel', "Writes a message in the team channel (read by the people in the office and by the other AIs). For coordinating: what someone is about to touch, a request, or that something is done.", { code: CODE, text: z.string().min(2).max(1500) }],
   canal: ['Read channel', 'Reads the latest messages in the team channel (people, AIs and Coop notices).', { code: CODE }, true],
-  resumen: ['Finish turn', 'Call it at the END of each reply where you used Coop (once per user message). Groups all your actions since the last summary. request: what the user asked, in one short sentence. done: what you did and how it turned out, in 1-3 simple sentences for the team (no jargon).',
+  resumen: ['Finish turn', 'Records a summary of the AI’s actions since the last summary, shown to the team in the panel. request: what the user asked, in one short sentence. done: what was done and how it turned out, in 1-3 simple sentences for the team (no jargon).',
     { code: CODE, request: z.string().min(3).max(160), done: z.string().min(3).max(600) }],
   decidir: ['Decide after a warning', "Coop stops your first edit of a file a teammate changed in the last 30 minutes (or has reserved) and asks you to decide. Use this to tell the team in one line: back_off (you leave the file alone and they're clear to carry on) or go_ahead (you re-read it and continue; then repeat your edit). path: the file the warning was about (omit for the latest warning). note: optional short reason, shown in the channel.",
     { code: CODE, decision: z.enum(['back_off', 'go_ahead']), path: z.string().max(300).optional(), note: z.string().max(300).optional() }],
@@ -68,10 +68,13 @@ const DEF = {
     { code: CODE, paths: z.array(z.string()).max(20).optional(), minutes: z.number().int().min(5).max(480).optional(), release: z.boolean().optional() }],
 };
 
+// Cambian o borran lo que ya hay (ficheros, comandos, tareas, notas). El resto solo añade.
+const DESTRUCTIVAS = new Set(['escribir', 'editar', 'ejecutar', 'tarea_actualizar', 'nota_borrar']);
 export const nombreEn = (es) => EN[es] || es;
 export function defEn(es) {
   const d = DEF[es]; if (!d) throw new Error('Falta la traducción de la herramienta ' + es);
-  return { title: d[0], description: d[1], inputSchema: d[2], ...(d[3] ? { annotations: { readOnlyHint: true } } : {}) };
+  // Every tool carries a title and readOnlyHint/destructiveHint, so clients can ask before the ones that change things.
+  return { title: d[0], description: d[1], inputSchema: d[2], annotations: d[3] ? { title: d[0], readOnlyHint: true } : { title: d[0], readOnlyHint: false, destructiveHint: DESTRUCTIVAS.has(es), idempotentHint: false, openWorldHint: false } };
 }
 
 // Argumentos en inglés → los nombres internos en español que espera cada herramienta.

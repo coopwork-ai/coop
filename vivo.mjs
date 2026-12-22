@@ -5,8 +5,8 @@ import { q1, qa, run, ahora, hoy, oyentes, plazaPorCodigo, registrar, db } from 
 
 // Decoración del espacio de cada persona en la oficina dibujada: suelo, mesa, silla y objetos colocados.
 db.exec('CREATE TABLE IF NOT EXISTS decor (plaza INTEGER PRIMARY KEY, datos TEXT NOT NULL, t INTEGER NOT NULL)');
-import { traducir } from './ctx.mjs';
 db.exec('CREATE TABLE IF NOT EXISTS avisos_previos (id INTEGER PRIMARY KEY, proyecto TEXT NOT NULL, sesion TEXT NOT NULL, plaza INTEGER NOT NULL, otra INTEGER NOT NULL, ruta TEXT NOT NULL, t INTEGER NOT NULL, decision TEXT, td INTEGER)');
+import { traducir } from './ctx.mjs';
 const clave = (k, v) => `@${k} ${JSON.stringify(v)}`;
 // Texto legible de un mensaje del canal (para las IAs: en español).
 export function textoCanalSrv(t, l = 'es') { const m = /^@([\w.]+)\s+(\{.*\})$/s.exec(t || ''); if (!m) return t; try { return traducir(l, m[1], JSON.parse(m[2])); } catch { return t; } }
@@ -91,15 +91,71 @@ export function tocarSesion({ id, proyecto, plaza, origen, cliente, repo, rama }
 export function sesionEmpieza(id, tarea) {
   const s = q1('SELECT tarea, antes FROM sesiones_ia WHERE id = ?', id); if (!s) return;
   const antes = parse(s.antes, []); if (s.tarea && s.tarea !== tarea) antes.unshift(s.tarea);
-  run('UPDATE sesiones_ia SET tarea = ?, antes = ?, trabajando = 1, mensajes = mensajes + 1, ultima = ? WHERE id = ?', String(tarea).slice(0, 160), JSON.stringify(antes.slice(0, 5)), ahora(), id);
+  run('UPDATE sesiones_ia SET tarea = ?, antes = ?, accion = NULL, trabajando = 1, mensajes = mensajes + 1, ultima = ? WHERE id = ?', String(tarea).slice(0, 160), JSON.stringify(antes.slice(0, 5)), ahora(), id);
 }
-export function sesionPara(id) { decidirPendientes(id); run('UPDATE sesiones_ia SET trabajando = 0, ultima = ? WHERE id = ?', ahora(), id); const s = q1('SELECT proyecto FROM sesiones_ia WHERE id = ?', id); if (s) avisarCambio(s.proyecto, 'sesiones'); }
-export function sesionCierra(id) { decidirPendientes(id); run('UPDATE sesiones_ia SET trabajando = 0, cerrada = 1 WHERE id = ?', id); const s = q1('SELECT proyecto FROM sesiones_ia WHERE id = ?', id); if (s) avisarCambio(s.proyecto, 'sesiones'); }
+export function sesionPara(id) { decidirPendientes(id); subagentesCierran(id, false); run('UPDATE sesiones_ia SET trabajando = 0, ultima = ? WHERE id = ?', ahora(), id); const s = q1('SELECT proyecto FROM sesiones_ia WHERE id = ?', id); if (s) avisarCambio(s.proyecto, 'sesiones'); }
+export function sesionCierra(id) { decidirPendientes(id); subagentesCierran(id, true); run('UPDATE sesiones_ia SET trabajando = 0, cerrada = 1 WHERE id = ?', id); const s = q1('SELECT proyecto FROM sesiones_ia WHERE id = ?', id); if (s) avisarCambio(s.proyecto, 'sesiones'); }
+// Lo que la IA de una sesión (o uno de sus subagentes) está haciendo ahora: editar un fichero, ejecutar un comando, leer.
+// De los comandos solo se guarda el programa y la orden (npm test, git status): nunca argumentos que puedan llevar secretos.
+export function comandoCorto(cmd) {
+  const ts = String(cmd || '').trim().split(/\s+/).filter((x) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(x));
+  const prog = (ts[0] || '').split('/').pop();
+  if (!/^[a-z0-9][a-z0-9._+-]{0,30}$/i.test(prog)) return '';
+  const sub = ts[1] && /^[a-z][a-z0-9:_-]{0,24}$/i.test(ts[1]) ? ' ' + ts[1] : '';
+  return prog + sub;
+}
+export function sesionAccion(id, tipo, x, agente) {
+  const ac = { t: tipo, x: String(x || '').slice(0, 120), at: ahora() };
+  if (tipo === 'cmd') { ac.x = comandoCorto(x); if (!ac.x) return; }
+  if (agente) {
+    const s = q1('SELECT subagentes FROM sesiones_ia WHERE id = ?', id); if (!s) return;
+    const subs = parse(s.subagentes, []); const a = subs.find((z) => z.id === agente && !z.fin);
+    if (a) { a.accion = ac; a.ultima = ahora(); run('UPDATE sesiones_ia SET subagentes = ?, ultima = ? WHERE id = ?', JSON.stringify(subs), ahora(), id); }
+    return;
+  }
+  run('UPDATE sesiones_ia SET accion = ? WHERE id = ?', JSON.stringify(ac), id);
+}
+// Subagentes: nacen cuando la IA lanza la herramienta Task/Agent y acaban al volver (o al parar, si iban en segundo plano).
+function subsDe(id) { return parse(q1('SELECT subagentes FROM sesiones_ia WHERE id = ?', id)?.subagentes, []); }
+function guardarSubs(id, subs) {
+  const t = ahora();
+  const vivos = subs.filter((z) => (!z.fin && t - (z.ultima || z.inicio) < 30 * 60000) || (z.fin && t - z.fin < 15000)).slice(-12);
+  run('UPDATE sesiones_ia SET subagentes = ?, ultima = ? WHERE id = ?', JSON.stringify(vivos), t, id);
+  const s = q1('SELECT proyecto FROM sesiones_ia WHERE id = ?', id); if (s) avisarCambio(s.proyecto, 'sesiones');
+}
+export function subagenteNace(id, { k, tipo, desc, bg }) {
+  const subs = subsDe(id); if (k && subs.some((z) => z.k === k)) return;
+  subs.push({ k: String(k || '').slice(0, 80) || 'k' + ahora(), id: null, tipo: String(tipo || 'general-purpose').slice(0, 40), desc: String(desc || '').replace(/\s+/g, ' ').trim().slice(0, 120), bg: !!bg, inicio: ahora(), ultima: ahora() });
+  guardarSubs(id, subs);
+}
+export function subagenteArranca(id, { agente, tipo }) {
+  if (!agente) return;
+  const subs = subsDe(id); if (subs.some((z) => z.id === agente)) return;
+  const a = [...subs].reverse().find((z) => !z.id && !z.fin && (!tipo || z.tipo === tipo)) || [...subs].reverse().find((z) => !z.id && !z.fin);
+  if (a) a.id = String(agente).slice(0, 80);
+  else subs.push({ k: 'a-' + agente, id: String(agente).slice(0, 80), tipo: String(tipo || 'general-purpose').slice(0, 40), desc: '', bg: true, inicio: ahora(), ultima: ahora() });
+  guardarSubs(id, subs);
+}
+export function subagenteAcaba(id, { k, agente, tipo, vuelta, bg }) {
+  const subs = subsDe(id); const t = ahora();
+  let a = k ? subs.find((z) => z.k === k && !z.fin) : null;
+  if (a && vuelta && (a.bg || bg)) { if (!a.bg) { a.bg = true; guardarSubs(id, subs); } return; } // en segundo plano: la herramienta vuelve al lanzarlo
+  if (!a && agente) a = subs.find((z) => z.id === agente && !z.fin);
+  if (!a && tipo) a = subs.find((z) => !z.fin && z.bg && z.tipo === tipo);
+  if (!a) return;
+  a.fin = t; guardarSubs(id, subs);
+}
+function subagentesCierran(id, todos) {
+  const subs = subsDe(id); if (!subs.length) return;
+  let n = 0; for (const z of subs) if (!z.fin && (todos || !z.bg)) { z.fin = ahora(); n++; }
+  if (n) guardarSubs(id, subs);
+}
 export function sesionSuma(id, campo, n = 1) { if (['ediciones', 'pushes', 'mensajes'].includes(campo)) run(`UPDATE sesiones_ia SET ${campo} = ${campo} + ? WHERE id = ?`, n, id); }
 
 // Registra que esta sesión ha tocado un fichero y avisa si otra persona lo está tocando también.
-export function tocarFichero(sesionId, ruta) {
+export function tocarFichero(sesionId, ruta, agente) {
   const s = q1('SELECT s.*, p.persona FROM sesiones_ia s JOIN plazas p ON p.id = s.plaza WHERE s.id = ?', sesionId); if (!s) return null;
+  sesionAccion(sesionId, 'edit', ruta, agente);
   const fs = parse(s.ficheros, []).filter((f) => f.r !== ruta); fs.unshift({ r: ruta, t: ahora() });
   run('UPDATE sesiones_ia SET ficheros = ?, ediciones = ediciones + 1, ultima = ? WHERE id = ?', JSON.stringify(fs.slice(0, 40)), ahora(), sesionId);
   // Avisada antes de editar y edita igualmente: eso es «sigue adelante», y el canal ya lo cuenta.
@@ -256,7 +312,10 @@ export function oficina(proyecto, plazaYo) {
   const sesiones = qa('SELECT s.*, p.persona FROM sesiones_ia s JOIN plazas p ON p.id = s.plaza WHERE s.proyecto = ? AND p.revocada = 0 AND s.ultima > ? ORDER BY s.ultima DESC LIMIT 60', proyecto, t - 12 * 3600000)
     .map((s) => ({ id: s.id, plaza: s.plaza, persona: s.persona, origen: s.origen, cliente: s.cliente, repo: s.repo, rama: s.rama, tarea: s.tarea, antes: parse(s.antes, []).slice(0, 3),
       trabajando: !s.cerrada && (s.trabajando ? t - s.ultima < 20 * 60000 : t - s.ultima < TRABAJANDO_MS), cerrada: !!s.cerrada, inicio: s.inicio, ultima: s.ultima, mensajes: s.mensajes, ediciones: s.ediciones, pushes: s.pushes,
-      ficheros: parse(s.ficheros, []).slice(0, 6).map((f) => f.r), nFicheros: parse(s.ficheros, []).length }));
+      ficheros: parse(s.ficheros, []).slice(0, 6).map((f) => f.r), nFicheros: parse(s.ficheros, []).length,
+      accion: (() => { const a = parse(s.accion, null); return a && t - a.at < 3 * 60000 ? { t: a.t, x: a.x } : null; })(),
+      subagentes: s.cerrada ? [] : parse(s.subagentes, []).filter((z) => (!z.fin && t - (z.ultima || z.inicio) < 30 * 60000) || (z.fin && t - z.fin < 15000))
+        .map((z) => ({ k: z.k, tipo: z.tipo, desc: z.desc, hecho: !!z.fin, inicio: z.inicio, accion: z.accion && t - z.accion.at < 3 * 60000 ? { t: z.accion.t, x: z.accion.x } : null })) }));
   const personas = qa('SELECT * FROM plazas WHERE proyecto = ? AND revocada = 0 ORDER BY dueño DESC, id', proyecto).map((pl) => {
     const e = q1('SELECT * FROM estados WHERE plaza = ?', pl.id);
     const misSes = sesiones.filter((s) => s.plaza === pl.id && !s.cerrada && t - s.ultima < ACTIVA_MS);
@@ -293,7 +352,12 @@ export function eventoPlugin(b) {
     publicar(pl.proyecto, pl.id, 'ia', tx, 'Claude Code'); registrar(pl.proyecto, pl.id, 'mensaje', tx.slice(0, 120));
     return { ok: true };
   }
-  const sid = 'p-' + String(b.sesion || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 64);
+  let sid = 'p-' + String(b.sesion || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 64);
+  if (b.agente && String(b.evento) !== 'subagente_inicio') {
+    const ag = String(b.agente).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80);
+    const madre = ag && q1("SELECT id FROM sesiones_ia WHERE plaza = ? AND cerrada = 0 AND subagentes LIKE ? ORDER BY ultima DESC LIMIT 1", pl.id, `%"id":"${ag}"%`);
+    if (madre) sid = madre.id; else if (!q1('SELECT 1 FROM sesiones_ia WHERE id = ?', sid)) return { ok: true };
+  }
   if (sid.length < 6) return { error: 'Falta la sesión.' };
   const repo = String(b.repo || '').slice(0, 80) || null, rama = String(b.rama || '').slice(0, 80) || null;
   tocarSesion({ id: sid, proyecto: pl.proyecto, plaza: pl.id, origen: 'claude-code', cliente: 'Claude Code', repo, rama });
@@ -310,13 +374,19 @@ export function eventoPlugin(b) {
     return { ok: true, bloquear: tx ? tx + entregar(sid) : null };
   } else if (ev === 'fichero' && b.fichero) {
     const ruta = String(b.fichero).replace(/^\/+/, '').slice(0, 300);
-    aviso = tocarFichero(sid, ruta);
+    aviso = tocarFichero(sid, ruta, b.agente ? String(b.agente) : null);
     registrar(pl.proyecto, pl.id, 'editar', `${repo ? repo + ': ' : ''}${ruta}`);
-  } else if (ev === 'comando') {
+  } else if (ev === 'comando' || ev === 'latido') {
     const cmd = String(b.comando || '');
+    if (cmd) sesionAccion(sid, 'cmd', cmd, b.agente ? String(b.agente) : null);
     if (/\bgit\s+push\b/.test(cmd)) { sesionSuma(sid, 'pushes'); registrar(pl.proyecto, pl.id, 'push', `${repo || ''}${rama ? ' · ' + rama : ''}`); publicar(pl.proyecto, pl.id, 'evento', rama ? clave('cv.pushRama', { repo: repo || 'repo', rama }) : clave('cv.push', { repo: repo || 'repo' }), 'Claude Code'); }
     else if (/\bgit\s+commit\b/.test(cmd)) registrar(pl.proyecto, pl.id, 'commit', repo || '');
-  } else if (ev === 'para') sesionPara(sid);
+  } else if (ev === 'leer' && b.fichero) sesionAccion(sid, 'read', String(b.fichero).replace(/^\/+/, ''), b.agente ? String(b.agente) : null);
+  else if (ev === 'subagente') subagenteNace(sid, { k: b.k, tipo: b.tipo, desc: b.desc, bg: b.bg });
+  else if (ev === 'subagente_vuelve') subagenteAcaba(sid, { k: b.k, vuelta: true, bg: !!b.bg });
+  else if (ev === 'subagente_inicio') subagenteArranca(sid, { agente: b.agente, tipo: b.tipo });
+  else if (ev === 'subagente_para') subagenteAcaba(sid, { agente: b.agente, tipo: b.tipo });
+  else if (ev === 'para') sesionPara(sid);
   else if (ev === 'fin') sesionCierra(sid);
   contexto = [contexto, entregar(sid).trim()].filter(Boolean).join('\n');
   return { ok: true, contexto: [aviso, contexto].filter(Boolean).join('\n') || null, aviso };

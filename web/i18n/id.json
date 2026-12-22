@@ -751,5 +751,10 @@
 "gal.usar": "Pakai di Coop",
 "gal.notaIdioma": "Teks contohnya berbahasa Inggris: AI Anda bisa menerjemahkannya dalam sekejap.",
 "gal.comoT": "Cara memakainya",
-"gal.comoD": "Saat membuat proyek di Coop, pilih “Situs dari templat” lalu desainnya. Proyek dimulai dengan situs lengkap, foto contoh, dan kreditnya. Setelah itu setiap orang menghubungkan AI-nya dan meminta perubahan: ganti teks, pasang foto kalian, tambah bagian, atau terjemahkan."
+"gal.comoD": "Saat membuat proyek di Coop, pilih “Situs dari templat” lalu desainnya. Proyek dimulai dengan situs lengkap, foto contoh, dan kreditnya. Setelah itu setiap orang menghubungkan AI-nya dan meminta perubahan: ganti teks, pasang foto kalian, tambah bagian, atau terjemahkan.",
+"of.subT": "Subagen ({n})",
+"of.acEdit": "Mengedit {f}",
+"of.acLee": "Membaca {f}",
+"of.acCmd": "Menjalankan {c}",
+"ent.nuevo": "Baru di sini? Akunmu dibuat dengan kode yang sama."
 }
